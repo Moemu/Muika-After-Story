@@ -11,7 +11,7 @@ from muika.config import get_model_config, mas_config
 
 # 导入工具模块以完成注册。
 from muika.core.actions import tools as _tools  # noqa: F401
-from muika.core.memory_reasoning import MemoryReasoner
+from muika.core.memory.reasoning import MemoryReasoner
 from muika.core.state import MuikaState
 from muika.llm import ModelRequest, load_model
 from muika.llm.loader import refresh_model

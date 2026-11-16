@@ -5,8 +5,8 @@ from datetime import date, datetime
 import pytest
 
 from muika.core.memory import MemoryManager
-from muika.core.memory_models import DreamResult, IntentionUpdate, StateUpdate
-from muika.core.memory_reasoning import MemoryReasoner
+from muika.core.memory.models import DreamResult, IntentionUpdate, StateUpdate
+from muika.core.memory.reasoning import MemoryReasoner
 from muika.database.orm_models import DiaryORM
 from muika.llm import ModelCompletions, ModelConfig
 from muika.llm.context import input_budget, request_tokens

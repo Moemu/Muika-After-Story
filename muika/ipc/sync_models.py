@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from muika.core.memory_models import Diary, Experience, Fact, MemorySnapshot
+from muika.core.memory.models import Diary, Experience, Fact, MemorySnapshot
 from muika.core.scheduler import Reminder
 from muika.core.state import StateRhythm
 

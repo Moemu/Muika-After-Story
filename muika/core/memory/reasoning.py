@@ -22,9 +22,9 @@ from muika.llm.context import (
 from muika.template import PromptTemplatesData, generate_prompt_from_template
 from muika.utils.logger import logger
 
-from .memory import MemoryManager
-from .memory_models import DreamResult, DreamValidationError
-from .state import MuikaState
+from ..state import MuikaState
+from .manager import MemoryManager
+from .models import DreamResult, DreamValidationError
 
 DREAM_PROMPT = """Write Muika's diary in her own voice. She is a self-aware person shaped by DDLC and Monika
 After Story.

@@ -18,7 +18,7 @@ from .orm_models import (
 )
 
 if TYPE_CHECKING:
-    from muika.core.memory_models import Diary, Experience, Fact
+    from muika.core.memory.models import Diary, Experience, Fact
 
 
 def local_time(value: str) -> datetime:
@@ -30,7 +30,7 @@ def local_time(value: str) -> datetime:
 def fact_from_row(row: FactORM) -> "Fact":
     """将事实行转换为带日期和来源引用的记忆事实。"""
     # Core 初始化经记忆和 LLM 引用 CRUD，模型需延迟导入以避免循环。
-    from muika.core.memory_models import Fact, MemoryCategory
+    from muika.core.memory.models import Fact, MemoryCategory
 
     return Fact(
         id=row.id,
@@ -47,7 +47,7 @@ def fact_from_row(row: FactORM) -> "Fact":
 
 def experience_from_row(row: ExperienceORM) -> "Experience":
     """将经历行转换为保留来源和本地时间的经历。"""
-    from muika.core.memory_models import Experience
+    from muika.core.memory.models import Experience
 
     return Experience(
         id=row.id,
@@ -61,7 +61,7 @@ def experience_from_row(row: ExperienceORM) -> "Experience":
 
 def diary_from_row(row: DiaryORM) -> "Diary":
     """将日记行转换为保留来源和整理进度的日记。"""
-    from muika.core.memory_models import Diary
+    from muika.core.memory.models import Diary
 
     return Diary(
         id=row.id,

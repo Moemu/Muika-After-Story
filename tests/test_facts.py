@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from muika.core.brain import _humanize_gap, build_fact_block
 from muika.core.memory import MemoryManager
-from muika.core.memory_models import SessionTurn
+from muika.core.memory.models import SessionTurn
 from muika.core.state import MuikaState
 
 

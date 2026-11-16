@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from muika.core.memory_reasoning import MemoryReasoner
+from muika.core.memory.reasoning import MemoryReasoner
 from muika.plugin import lifecycle as lifecycle_mod
 from muika.plugin import loader as loader_mod
 from muika.plugin import state as state_mod

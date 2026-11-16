@@ -13,7 +13,7 @@ from harness import ScriptedTurn, assert_clean_visible
 
 from muika.config import mas_config
 from muika.core.agent.task_store import CallRecord, TaskRecord, TaskStore
-from muika.core.memory_models import (
+from muika.core.memory.models import (
     DreamResult,
     FactUpdate,
     IntentionUpdate,

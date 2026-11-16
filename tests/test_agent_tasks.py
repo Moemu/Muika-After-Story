@@ -16,7 +16,7 @@ from muika.core.agent.tasks import AgentTasks, TaskContextPreparer
 from muika.core.code_review import ReviewRecord, get_code_reviewer
 from muika.core.events import AgentTaskEvent
 from muika.core.memory import MemoryManager, MemoryQuery, StateUpdate
-from muika.core.memory_models import IntentionUpdate
+from muika.core.memory.models import IntentionUpdate
 from muika.core.state import MuikaState
 from muika.llm import ModelCompletions, ModelConfig, ModelRequest
 from muika.llm._execution import step as model_step

@@ -14,7 +14,7 @@ import pytest
 
 from muika.config import mas_config
 from muika.core.actions.tools._plugin import plugin_load
-from muika.core.memory_reasoning import MemoryReasoner
+from muika.core.memory.reasoning import MemoryReasoner
 from muika.core.self_mod import SelfModError
 from muika.core.self_mod.plugin_deployer import PluginDeployer
 from muika.plugin.exceptions import PluginImportError

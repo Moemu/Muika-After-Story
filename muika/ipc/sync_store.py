@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from muika.core.events import TimeTickEvent
-from muika.core.memory_models import MemorySnapshot
+from muika.core.memory.models import MemorySnapshot
 from muika.core.scheduler import Reminder
 from muika.core.state import MuikaState, StateRhythm
 from muika.database.crud import diary_from_row, experience_from_row, fact_from_row

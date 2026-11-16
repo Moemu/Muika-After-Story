@@ -7,7 +7,7 @@ import pytest
 from harness import ScriptedTurn
 
 from muika.core.events import ScheduledTriggerEvent, ScheduledTriggerPayload
-from muika.core.memory_models import Intention
+from muika.core.memory.models import Intention
 from muika.core.topic_manager import EventTopic, TopicSource
 from muika.ipc.sync_models import Activity, RecordedExperience, SyncEntry
 from muika.ipc.sync_store import SyncStore
@@ -20,7 +20,7 @@ def initiative_clock(monkeypatch):
     clock = MagicMock(wraps=datetime)
     clock.now.return_value = datetime(2026, 10, 13, 0, 30)
     monkeypatch.setattr("muika.core.loop.datetime", clock)
-    monkeypatch.setattr("muika.core.memory.datetime", clock)
+    monkeypatch.setattr("muika.core.memory.manager.datetime", clock)
     return clock
 
 

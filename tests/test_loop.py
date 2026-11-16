@@ -430,7 +430,7 @@ def test_private_state_updates_are_typed_and_never_visible():
 
 
 async def test_dissonance_initiative_allows_silence_and_uses_cooldown(engine):
-    from muika.core.memory_models import Intention
+    from muika.core.memory.models import Intention
 
     engine.memory.persistent.dissonance = 0.7
     engine.memory.persistent.intentions = [Intention(id="poem", description="Read a poem")]

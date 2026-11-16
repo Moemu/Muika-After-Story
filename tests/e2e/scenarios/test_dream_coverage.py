@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 import pytest
 
-from muika.core.memory_models import DreamResult
+from muika.core.memory.models import DreamResult
 from muika.database.db import get_session
 from muika.database.orm_models import DiaryORM
 

@@ -16,7 +16,7 @@ from muika.core.memory import (
     MemoryQuery,
     StateUpdate,
 )
-from muika.core.memory_models import (
+from muika.core.memory.models import (
     PROMPT_LASTING_TOKENS,
     DreamResult,
     Fact,

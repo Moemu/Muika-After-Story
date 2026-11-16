@@ -50,7 +50,7 @@ from muika.llm.context import (
 from muika.models import Resource
 from muika.utils.logger import logger
 
-from .constants import (
+from ..constants import (
     ACTIVITY_HISTORY_DAYS,
     ACTIVITY_MATCH_WINDOW,
     ACTIVITY_MIN_DAYS,
@@ -64,7 +64,7 @@ if TYPE_CHECKING:
     from muika.llm import BaseLLM
     from muika.llm.context import CompactionModel
 
-from .memory_models import (
+from .models import (
     Diary,
     DreamResult,
     DreamValidationError,
@@ -80,22 +80,6 @@ from .memory_models import (
     SessionTurn,
     StateUpdate,
 )
-
-__all__ = [
-    "MemoryManager",
-    "MemoryCategory",
-    "Fact",
-    "Diary",
-    "SessionTurn",
-    "SessionState",
-    "Experience",
-    "DreamResult",
-    "StateUpdate",
-    "PersistentState",
-    "RecallHit",
-    "MemoryQuery",
-    "PROMPT_WORKING_SUMMARY_CHARS",
-]
 
 PROMPT_WORKING_SUMMARY_CHARS = 500
 """系统提示词中工作摘要的最大字符数上限。"""

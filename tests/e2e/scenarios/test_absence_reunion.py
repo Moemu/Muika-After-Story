@@ -21,7 +21,7 @@ def absence_clock(monkeypatch):
         "muika.core.loop.datetime",
         "muika.core.brain.datetime",
         "muika.core.events.datetime",
-        "muika.core.memory.datetime",
+        "muika.core.memory.manager.datetime",
         "muika.core.topic_manager.datetime",
         "muika.database.crud.datetime",
     ):

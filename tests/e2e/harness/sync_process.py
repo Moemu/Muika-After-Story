@@ -12,7 +12,7 @@ from muika.config import mas_config
 from muika.core.agent.task_store import CallRecord, TaskRecord, TaskStore
 from muika.core.events import TimeTickEvent
 from muika.core.memory import MemoryManager
-from muika.core.memory_models import DreamResult, StateUpdate
+from muika.core.memory.models import DreamResult, StateUpdate
 from muika.core.state import MuikaState
 from muika.database.db import close_db, get_session, init_db, observe_commits
 from muika.database.orm_models import ExperienceORM, MemoryRuntimeORM

@@ -27,7 +27,7 @@ def _initiative_clock(monkeypatch):
     clock.now.return_value = datetime(2026, 11, 7, 15, 0)
     for target in (
         "muika.core.loop.datetime",
-        "muika.core.memory.datetime",
+        "muika.core.memory.manager.datetime",
         "muika.core.topic_manager.datetime",
         "muika.database.crud.datetime",
     ):

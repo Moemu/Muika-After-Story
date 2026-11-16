@@ -1048,7 +1048,7 @@ async def test_gateway_sigterm_closes_cleanly_and_keeps_history(gateway_process)
 
 
 async def test_invalid_history_backs_off_without_repeated_stack_traces(live_gateway, node_process, monkeypatch):
-    from muika.core.memory_models import Diary
+    from muika.core.memory.models import Diary
     from muika.ipc.sync_models import Activity
 
     gateway, session, base, recorder = live_gateway

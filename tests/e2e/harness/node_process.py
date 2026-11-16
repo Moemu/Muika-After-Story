@@ -9,7 +9,7 @@ from pytest import MonkeyPatch
 from sqlalchemy import select
 
 from muika.config import mas_config
-from muika.core.memory_models import StateUpdate
+from muika.core.memory.models import StateUpdate
 from muika.database.db import get_session, init_db
 from muika.database.orm_models import ExperienceORM
 from muika.ipc.bootstrap import CoreBootstrap

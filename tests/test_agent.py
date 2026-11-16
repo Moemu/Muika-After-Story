@@ -15,7 +15,7 @@ import pytest
 from muika.config import mas_config
 from muika.core.agent.agent import Agent
 from muika.core.memory import MemoryManager
-from muika.core.memory_reasoning import MemoryReasoner
+from muika.core.memory.reasoning import MemoryReasoner
 from muika.core.state import MuikaState
 from muika.llm import ModelConfig
 
