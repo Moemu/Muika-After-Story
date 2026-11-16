@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 from harness import ScriptedTurn
 
-from muika.core.topic_manager import TopicKind
+from muika.core.topics import TopicKind
 
 pytestmark = pytest.mark.e2e
 
@@ -19,7 +19,7 @@ def occasion_clock(monkeypatch):
     for target in (
         "muika.core.loop.datetime",
         "muika.core.memory.manager.datetime",
-        "muika.core.topic_manager.datetime",
+        "muika.core.topics.manager.datetime",
         "muika.database.crud.datetime",
     ):
         monkeypatch.setattr(target, clock)

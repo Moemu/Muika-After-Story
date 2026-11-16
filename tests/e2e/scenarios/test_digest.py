@@ -28,7 +28,7 @@ def _initiative_clock(monkeypatch):
     for target in (
         "muika.core.loop.datetime",
         "muika.core.memory.manager.datetime",
-        "muika.core.topic_manager.datetime",
+        "muika.core.topics.manager.datetime",
         "muika.database.crud.datetime",
     ):
         monkeypatch.setattr(target, clock)

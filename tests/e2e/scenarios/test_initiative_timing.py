@@ -8,7 +8,7 @@ from harness import ScriptedTurn
 
 from muika.core.events import ScheduledTriggerEvent, ScheduledTriggerPayload
 from muika.core.memory.models import Intention
-from muika.core.topic_manager import EventTopic, TopicSource
+from muika.core.topics import EventTopic, TopicSource
 from muika.ipc.sync_models import Activity, RecordedExperience, SyncEntry
 from muika.ipc.sync_store import SyncStore
 

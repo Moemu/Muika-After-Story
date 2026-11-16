@@ -6,11 +6,11 @@ from unittest.mock import MagicMock
 import pytest
 from harness import ScriptedTurn
 
-from muika.core.topic_manager import (
+from muika.core.topics import TopicKind
+from muika.core.topics.budget import (
     GLOBAL_DAILY_LIMIT,
     GLOBAL_MIN_GAP_MINUTES,
     KIND_BUDGETS,
-    TopicKind,
 )
 from muika.database.crud import TopicHistoryCRUD
 from muika.database.db import get_session
@@ -26,7 +26,7 @@ def budget_clock(monkeypatch):
     for target in (
         "muika.core.loop.datetime",
         "muika.core.memory.manager.datetime",
-        "muika.core.topic_manager.datetime",
+        "muika.core.topics.manager.datetime",
         "muika.database.crud.datetime",
     ):
         monkeypatch.setattr(target, clock)

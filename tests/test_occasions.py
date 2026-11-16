@@ -3,7 +3,7 @@
 from datetime import date
 from pathlib import Path
 
-from muika.core.topic_manager import due_occasions, load_occasion_rules
+from muika.core.topics.occasions import due_occasions, load_occasion_rules
 
 
 def test_builtin_rules_loaded() -> None:

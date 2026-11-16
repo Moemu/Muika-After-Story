@@ -22,7 +22,7 @@ from .actions.tools.rss._parser import (
 )
 from .actions.tools.rss._source import RSS_SOURCES
 from .constants import DIGEST_CACHE_TTL_DAYS, DIGEST_MIN_SCORE
-from .topic_manager import EventTopic, TopicManager, TopicSource
+from .topics import EventTopic, TopicManager, TopicSource
 
 _MAX_CANDIDATES_PER_SOURCE = 12
 _MAX_EVALUATIONS_PER_SOURCE = 8

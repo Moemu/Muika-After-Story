@@ -236,7 +236,7 @@ def test_think_mode(changes, event, expected):
 def test_think_mode_greeting_window_fires(monkeypatch):
     engine = _engine()
     engine.state.last_interaction = datetime.now() - timedelta(hours=2)
-    monkeypatch.setattr("muika.core.topic_manager.GREETING_SLOTS", {"always": (0, 24)})
+    monkeypatch.setattr("muika.core.topics.greetings.GREETING_SLOTS", {"always": (0, 24)})
     monkeypatch.setattr(engine.memory, "hour_active_rate", lambda hour: True)
     assert engine.get_think_mode(_tick()) == "topic"
 
@@ -244,7 +244,7 @@ def test_think_mode_greeting_window_fires(monkeypatch):
 def test_think_mode_greeting_requires_quiet(monkeypatch):
     engine = _engine()
     engine.state.last_interaction = datetime.now() - timedelta(minutes=30)
-    monkeypatch.setattr("muika.core.topic_manager.GREETING_SLOTS", {"always": (0, 24)})
+    monkeypatch.setattr("muika.core.topics.greetings.GREETING_SLOTS", {"always": (0, 24)})
     monkeypatch.setattr(engine.memory, "hour_active_rate", lambda hour: True)
     assert engine.get_think_mode(_tick()) is None
 
@@ -252,7 +252,7 @@ def test_think_mode_greeting_requires_quiet(monkeypatch):
 def test_think_mode_greeting_requires_active_hour(monkeypatch):
     engine = _engine()
     engine.state.last_interaction = datetime.now() - timedelta(hours=2)
-    monkeypatch.setattr("muika.core.topic_manager.GREETING_SLOTS", {"always": (0, 24)})
+    monkeypatch.setattr("muika.core.topics.greetings.GREETING_SLOTS", {"always": (0, 24)})
     monkeypatch.setattr(engine.memory, "hour_active_rate", lambda hour: False)
     assert engine.get_think_mode(_tick()) is None
 
@@ -464,7 +464,7 @@ def test_empty_reply_is_not_recorded_as_silence():
 
 async def test_failed_topic_delivery_does_not_consume_budget(engine):
     from muika.core.executor import SendReceipt
-    from muika.core.topic_manager import EventTopic
+    from muika.core.topics import EventTopic
 
     topic = EventTopic(id="test-delivery", title="A thought", content="A detail", category="test", source="test")
     engine.topic_manager.get_next_topic = AsyncMock(return_value=topic)

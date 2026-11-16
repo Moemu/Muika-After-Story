@@ -49,7 +49,7 @@ def daytime_initiative(monkeypatch):
 
     original = MemoryManager.can_initiate_at
     monkeypatch.setattr(MemoryManager, "can_initiate_at", lambda memory, now: original(memory, now.replace(hour=12)))
-    monkeypatch.setattr("muika.core.topic_manager.GREETING_SLOTS", {})
+    monkeypatch.setattr("muika.core.topics.greetings.GREETING_SLOTS", {})
 
 
 @pytest.fixture
@@ -196,5 +196,6 @@ def redirect_get_session(db_session, session_ctx_factory, monkeypatch):
 
     monkeypatch.setattr("muika.database.db.get_session", factory)
     monkeypatch.setattr("muika.core.memory.manager.get_session", factory)
-    monkeypatch.setattr("muika.core.topic_manager.get_session", factory)
+    monkeypatch.setattr("muika.core.topics.manager.get_session", factory)
+    monkeypatch.setattr("muika.core.topics.budget.get_session", factory)
     return db_session

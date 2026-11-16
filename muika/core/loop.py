@@ -48,7 +48,7 @@ from .reflection import ReflectionAgent
 from .restart import RestartController
 from .self_change import SelfChangeDispatcher
 from .state import ActiveTopicState, MuikaState
-from .topic_manager import (
+from .topics import (
     GREETING_QUIET_SECONDS,
     EventTopic,
     TopicKind,

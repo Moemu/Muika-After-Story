@@ -25,7 +25,7 @@ from muika.core.memory import (
     MemoryManager,
 )
 from muika.core.state import MuikaState
-from muika.core.topic_manager import EventTopic, StaticTopic, TopicSource
+from muika.core.topics import EventTopic, StaticTopic, TopicSource
 from muika.llm import ModelCompletions, ModelConfig
 from muika.llm._schema import FunctionTool
 from muika.llm.context import ContextCompactor

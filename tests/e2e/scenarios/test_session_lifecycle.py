@@ -9,7 +9,7 @@ from harness import ScriptedTurn, assert_clean_visible
 from muika.core.constants import SESSION_IDLE_TIMEOUT
 from muika.core.events import AdapterOfflineEvent
 from muika.core.memory.models import Intention
-from muika.core.topic_manager import EventTopic, TopicSource
+from muika.core.topics import EventTopic, TopicSource
 from muika.database.db import get_session
 from muika.ipc.bootstrap import CoreBootstrap
 from muika.ipc.sync_models import SyncEntry

@@ -19,7 +19,7 @@ from muika.utils.utils import format_duration
 from .events import Event, SelfChangedPayload
 from .memory import MemoryManager
 from .state import MuikaState
-from .topic_manager import BaseTopic, EventTopic
+from .topics import BaseTopic, EventTopic
 
 T = TypeVar("T", bound=PromptTemplatesData)
 

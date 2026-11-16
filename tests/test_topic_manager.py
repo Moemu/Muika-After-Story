@@ -8,13 +8,19 @@ from pathlib import Path
 
 import pytest
 import yaml
+from sqlalchemy import select
 
 from muika.config import mas_config
-from muika.core import topic_manager as topic_manager_module
 from muika.core.actions.tools import _topics as topic_tools
 from muika.core.state import ActiveTopicState, MuikaState
-from muika.core.topic_manager import EventTopic, TopicManager, TopicSource, TopicStore
+from muika.core.topics import EventTopic, TopicManager, TopicSource, TopicStore
+from muika.core.topics import editing as topic_editing
+from muika.core.topics import manager as topic_manager_module
+from muika.core.topics import store as topic_store_module
+from muika.database import db as database_module
 from muika.database.crud import TopicHistoryCRUD
+from muika.database.orm_models import SelfModificationORM
+from muika.llm.utils.tools import ToolError
 
 
 def _write_topics(tmp_path: Path, topics: list[dict]) -> Path:
@@ -26,7 +32,7 @@ def _write_topics(tmp_path: Path, topics: list[dict]) -> Path:
 @pytest.fixture(autouse=True)
 def _disable_greeting_slots(monkeypatch):
     """话题选择测试只验证静态/事件候选，不受时段问候干扰。"""
-    monkeypatch.setattr("muika.core.topic_manager.GREETING_SLOTS", {})
+    monkeypatch.setattr("muika.core.topics.greetings.GREETING_SLOTS", {})
 
 
 def _manager_with_store(store: TopicStore) -> TopicManager:
@@ -76,8 +82,8 @@ def test_topic_store_invalid_yaml_empty(tmp_path):
 def test_topic_store_prefers_user_override_and_falls_back_to_builtin(tmp_path, monkeypatch):
     user_path = tmp_path / "configs/topics.yml"
     builtin_path = _write_topics(tmp_path, [{"id": "builtin", "concept": "default"}])
-    monkeypatch.setattr(topic_manager_module, "TOPICS_PATH", user_path)
-    monkeypatch.setattr(topic_manager_module, "BUILTIN_TOPICS_PATH", builtin_path)
+    monkeypatch.setattr(topic_store_module, "TOPICS_PATH", user_path)
+    monkeypatch.setattr(topic_store_module, "BUILTIN_TOPICS_PATH", builtin_path)
     store = TopicStore()
     assert store.get_by_category("misc")[0].id == "builtin"
 
@@ -95,9 +101,9 @@ async def test_topic_mutations_hold_lock_until_write(tmp_path, monkeypatch):
         "topics:\n  - id: first\n    category: trivia\n    concept: old\n    cooldown_days: 7\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(topic_tools, "TOPICS_PATH", topic_path)
-    monkeypatch.setattr(topic_tools, "BUILTIN_TOPICS_PATH", topic_path)
-    monkeypatch.setattr(topic_tools, "_TOPICS_LOCK", asyncio.Lock())
+    monkeypatch.setattr(topic_store_module, "TOPICS_PATH", topic_path)
+    monkeypatch.setattr(topic_store_module, "BUILTIN_TOPICS_PATH", topic_path)
+    monkeypatch.setattr(topic_editing, "_TOPICS_LOCK", asyncio.Lock())
     monkeypatch.setattr(mas_config, "action_permission", "self_modify")
     active = 0
     max_active = 0
@@ -111,7 +117,7 @@ async def test_topic_mutations_hold_lock_until_write(tmp_path, monkeypatch):
         active -= 1
         return reason + action
 
-    monkeypatch.setattr(topic_tools, "_apply_topics_change", delayed_write)
+    monkeypatch.setattr(topic_editing, "_apply_topics_change", delayed_write)
 
     await asyncio.gather(
         topic_tools.topic_update("first", concept="new", reason="update"),
@@ -122,6 +128,76 @@ async def test_topic_mutations_hold_lock_until_write(tmp_path, monkeypatch):
     assert max_active == 1
     assert {item["id"] for item in data["topics"]} == {"first", "second"}
     assert data["topics"][0]["concept"] == "new"
+
+
+async def test_topic_tools_edit_reload_and_audit_library(tmp_path, monkeypatch, redirect_get_session):
+    monkeypatch.setattr(mas_config, "action_permission", "self_modify")
+    monkeypatch.setattr(topic_manager_module, "_topic_manager", None)
+    monkeypatch.setattr("muika.core.self_mod.manager.get_session", database_module.get_session)
+    topic_path = tmp_path / "configs/topics.yml"
+    topic_path.parent.mkdir()
+    original = "# Keep this comment.\ntopics:\n  - id: first\n    category: trivia\n    concept: original\n"
+    topic_path.write_text(original, encoding="utf-8")
+    manager = TopicManager()
+
+    added = await topic_tools.topic_add(
+        "moon", "trivia", "Moon: a quiet # evening", tags="night,月亮", cooldown_days=21, reason="add"
+    )
+    assert not isinstance(added, ToolError)
+    assert [topic.id for topic in manager.store.get_by_category("trivia")] == ["first", "moon"]
+    listed = await topic_tools.topic_list(category="trivia", keyword="月亮", limit=1)
+    assert "- moon [trivia] Moon: a quiet # evening" in listed
+    assert "- first" not in listed
+
+    updated = await topic_tools.topic_update("moon", concept="A new moon", reason="update")
+    assert not isinstance(updated, ToolError)
+    moon = next(topic for topic in manager.store.get_by_category("trivia") if topic.id == "moon")
+    assert (moon.content, moon.tags, moon.cooldown_days) == ("A new moon", ["night", "月亮"], 21)
+
+    deleted = await topic_tools.topic_delete("moon", reason="delete")
+    assert not isinstance(deleted, ToolError)
+    assert [topic.id for topic in manager.store.get_by_category("trivia")] == ["first"]
+    assert topic_path.read_text(encoding="utf-8") == original
+    records = list(await redirect_get_session.scalars(select(SelfModificationORM).order_by(SelfModificationORM.id)))
+    assert [(record.action, record.reason, record.layer, record.source) for record in records] == [
+        ("topic_add", "add", "topic", "self"),
+        ("topic_update", "update", "topic", "self"),
+        ("topic_delete", "delete", "topic", "self"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "permission", "content", "message"),
+    [
+        (topic_tools.topic_list, {}, "self_modify", "topics: wrong\n", "malformed"),
+        (
+            topic_tools.topic_add,
+            {"id": "true", "category": "trivia", "concept": "new", "reason": "add"},
+            "self_modify",
+            None,
+            "special meaning in YAML",
+        ),
+        (topic_tools.topic_update, {"id": "missing", "reason": "update"}, "self_modify", None, "not found"),
+        (topic_tools.topic_delete, {"id": "first", "reason": "delete"}, "self_modify", None, "non-empty"),
+        (topic_tools.topic_delete, {"id": "first", "reason": "delete"}, "read_only", None, "disabled"),
+        (topic_tools.topic_delete, {"id": "first"}, "self_modify", None, "non-empty 'reason'"),
+    ],
+    ids=["malformed", "reserved-id", "missing-topic", "last-topic", "disabled", "missing-reason"],
+)
+async def test_topic_tool_rejection_preserves_library(
+    tmp_path, monkeypatch, tool, arguments, permission, content, message
+):
+    monkeypatch.setattr(mas_config, "action_permission", permission)
+    topic_path = tmp_path / "configs/topics.yml"
+    topic_path.parent.mkdir()
+    original = content or "topics:\n  - id: first\n    category: trivia\n    concept: original\n"
+    topic_path.write_text(original, encoding="utf-8")
+
+    result = await tool(**arguments)
+
+    assert isinstance(result, ToolError)
+    assert message in result
+    assert topic_path.read_text(encoding="utf-8") == original
 
 
 # ---------------------------------------------------------------------------
