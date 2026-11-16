@@ -116,6 +116,7 @@ class ScriptedLLM:
             "system": request.system or "",
             "format": request.format,
             "history_len": len(request.history),
+            "history": [{"role": turn.role, "content": turn.content, "id": turn.id} for turn in request.history],
             "reply": turn.text,
             "tool_calls": [tool.name for tool in turn.tool_calls],
         }

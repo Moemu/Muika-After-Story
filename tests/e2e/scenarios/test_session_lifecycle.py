@@ -296,7 +296,7 @@ async def test_sync_refresh_keeps_current_compacted_context(core_app_factory):
 
 
 @pytest.mark.parametrize("trigger", ["session_end", "stop", "periodic"])
-async def test_restart_restores_summary_without_original_turns(core_app_factory, trigger):
+async def test_restart_restores_current_turns_or_closed_session_summary(core_app_factory, trigger):
     app = await core_app_factory(
         turns=[ScriptedTurn(when="只在原文中的暗号", text="我记得你喜欢雨天。", name="answer")]
     )
@@ -330,13 +330,18 @@ async def test_restart_restores_summary_without_original_turns(core_app_factory,
     await app.stop()
     returned = await core_app_factory(turns=[ScriptedTurn(when="new session", text="沐沐，欢迎回来。", name="return")])
     await returned.start()
-    assert not returned.muika.memory.recent_turns
+    restored_count = {"stop": 2, "periodic": 6, "session_end": 0}[trigger]
+    assert len(returned.muika.memory.recent_turns) == restored_count
     await returned.bootstrap(last_chat_time=datetime.now() - timedelta(days=1))
     await returned.next_reply()
     call = next(call for call in returned.scripted.calls if call["name"] == "return")
-    assert "雨天读诗" in call["system"]
-    assert "只在原文中的暗号" not in str(call)
-    returned.recorder.record("summary_restore", trigger=trigger, original_turns_loaded=0, summary_present=True)
+    if trigger == "session_end":
+        assert "雨天读诗" in call["system"]
+        assert "只在原文中的暗号" not in str(call)
+    else:
+        assert any("只在原文中的暗号" in turn["content"] for turn in call["history"])
+        assert "雨天读诗" in returned.muika.memory.snapshot.latest_dialogue_summary
+    returned.recorder.record("summary_restore", trigger=trigger, original_turns_loaded=restored_count)
 
 
 async def test_first_meeting_then_absence_return_after_restart(core_app_factory):

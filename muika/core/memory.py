@@ -245,9 +245,8 @@ class MemoryManager:
         await db.merge(MemoryRuntimeORM(id=1, payload=snapshot.model_dump_json()))
 
     async def load(self, *, record_activity: bool = True) -> None:
-        """恢复记忆；数据库失败时不替换当前状态。"""
-        async with self._lock:
-            previous_session = self.session.session_id
+        """恢复快照及未被工作摘要覆盖的对话；失败时保留当前状态。"""
+        async with self._context_lock, self._lock:
             async with get_session(record_activity=record_activity) as db:
                 saved = await db.get(MemoryRuntimeORM, 1)
                 snapshot = MemorySnapshot.model_validate_json(saved.payload) if saved else MemorySnapshot()
@@ -257,8 +256,18 @@ class MemoryManager:
                     row.id: fact_from_row(row)
                     for row in await db.scalars(select(FactORM).where(FactORM.active.is_(True)))
                 }
-                if previous_session != snapshot.session.session_id:
-                    snapshot.working_summary = snapshot.latest_dialogue_summary
+                if not snapshot.working_summary:
+                    snapshot.summary_through = 0
+                rows = await db.scalars(
+                    select(ExperienceORM)
+                    .where(
+                        ExperienceORM.session_id.in_([snapshot.session.session_id, *snapshot.resume_sessions]),
+                        ExperienceORM.kind.in_(["user", "muika", "agent"]),
+                        ExperienceORM.id > snapshot.summary_through,
+                    )
+                    .order_by(ExperienceORM.id)
+                )
+                recent_turns = deque(self._turn(row) for row in rows)
                 snapshot.session.is_first_session = snapshot.first_interaction_at is None and not facts
                 last_dialogue_at = await db.scalar(
                     select(func.max(ExperienceORM.occurred_at)).where(
@@ -283,8 +292,11 @@ class MemoryManager:
             self.snapshot, self.facts = snapshot, facts
             self._dialogue_times = dialogue_times
             self.last_dialogue_at = local_time(last_dialogue_at) if last_dialogue_at else None
-            if previous_session != snapshot.session.session_id:
-                self.recent_turns.clear()
+            self.recent_turns = recent_turns
+            logger.debug(
+                f"[Memory] Working context restored | session={snapshot.session.session_id[:8]} "
+                f"turns={len(recent_turns)} summary_through={snapshot.summary_through}"
+            )
 
     async def contains_source(self, source: str) -> bool:
         """检查同一外部事件是否已成为本地经历。"""

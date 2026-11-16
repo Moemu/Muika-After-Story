@@ -386,7 +386,7 @@ async def test_gateway_history_is_not_delivery_and_protocol_is_checked(gateway_p
 async def node_process(tmp_path, recorder):
     nodes = []
 
-    async def start(name, base, *, fallback=False):
+    async def start(name, base, *, fallback=False, handoff_reply=None, fail_summaries=False):
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
@@ -400,6 +400,7 @@ async def node_process(tmp_path, recorder):
             base.replace("http:", "ws:") + "/cores",
             str(port),
             str(int(fallback)),
+            json.dumps({"handoff_reply": handoff_reply, "fail_summaries": fail_summaries}),
             cwd=ROOT,
             env=dict(os.environ, LOGURU_LEVEL="ERROR", PYTHONIOENCODING="utf-8"),
             stdin=asyncio.subprocess.PIPE,
@@ -1718,3 +1719,28 @@ async def test_gateway_reads_heartbeats_and_drains_history_before_close(live_gat
             await stopping
         for ws in sockets:
             await ws.close()
+
+
+async def test_takeover_first_request_restores_eight_turns_and_returning_core_refreshes(gateway_process, node_process):
+    session, base, recorder = gateway_process[:3]
+    server, _ = await node_process("server", base, fail_summaries=True)
+    await wait_node(server, active=True, connected=True)
+    bot = await session.ws_connect(base + "/ws", headers={"X-Client-Name": "continuity"})
+    history = []
+    for index, message in enumerate(["A shared plan.", "Dinner time.", "I was away.", "Come to my laptop."]):
+        await bot.send_json({"type": "user_message", "id": f"continuity-{index}", "message": message})
+        reply = (await bot_output(bot, recorder))["content"]
+        history.extend([{"role": "user", "content": message}, {"role": "muika", "content": reply}])
+    await wait_node(server, turns=[turn["content"] for turn in history])
+    laptop, _ = await node_process("pc", base, fallback=True, handoff_reply="I am on your laptop now.")
+    assert (await bot_output(bot, recorder))["content"] == "I am on your laptop now."
+    first = await wait_node(laptop, active=True, connected=True, model_calls=1)
+    request = first["model_requests"][0]
+    assert [{key: turn[key] for key in ("role", "content")} for turn in request["history"]] == history
+    await wait_node(server, active=False, summary_failures=1)
+    await laptop.close()
+    returned = await wait_node(server, active=True, model_calls=5)
+    request = returned["model_requests"][-1]
+    history.append({"role": "muika", "content": "I am on your laptop now."})
+    assert [{key: turn[key] for key in ("role", "content")} for turn in request["history"]] == history
+    recorder.record("handoff_request_continuity", cold_history=8, returned_history=9, summary_failed=True)

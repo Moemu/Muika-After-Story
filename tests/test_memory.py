@@ -51,7 +51,9 @@ async def test_raw_dialogue_survives_cache_size_and_restart():
         await memory.add_context("user", f"第 {index} 句原话", timestamp=start + timedelta(minutes=index))
     restored = MemoryManager()
     await restored.load()
-    assert not restored.recent_turns
+    assert [turn.content for turn in restored.recent_turns] == [f"第 {index} 句原话" for index in range(145)]
+    await restored.load()
+    assert len(restored.recent_turns) == 145
     matches = await restored.search(MemoryQuery(terms=["第 17 句"]))
     assert len(matches) == 1
     original = await restored.read_source(matches[0].ref)
@@ -480,6 +482,10 @@ async def test_resources_are_immutable_and_private_tags_never_recalled(tmp_path)
     assert "private" not in await memory.read_source(f"experience:{ref}")
     assert "<state>" not in await memory.read_source(f"experience:{ref}")
     assert memory.recent_turns[-1].content == "<heart>private</heart>Hello"
+    restored = MemoryManager()
+    await restored.load()
+    assert list(restored.recent_turns) == list(memory.recent_turns)
+    assert restored.recent_turns[-1].resources[0].path == memory.recent_turns[-1].resources[0].path
 
 
 async def test_context_summary_commits_before_replacing_history(monkeypatch):
@@ -502,8 +508,9 @@ async def test_context_summary_commits_before_replacing_history(monkeypatch):
     assert prepared.prompt == "The current request" and len(prepared.history) < len(before)
     restored = MemoryManager()
     await restored.load()
-    assert restored.snapshot.working_summary == restored.snapshot.latest_dialogue_summary
-    assert not restored.recent_turns
+    assert restored.snapshot.working_summary == memory.snapshot.working_summary
+    assert restored.snapshot.summary_through == memory.snapshot.summary_through
+    assert list(restored.recent_turns) == list(memory.recent_turns)
     assert "Turn 0:" in await restored.read_source("experience:1")
 
 
@@ -588,7 +595,7 @@ async def test_empty_context_summary_warns_without_changing_saved_history(fake_l
     await restored.load()
     assert prepared is request
     assert not restored.snapshot.working_summary and restored.snapshot.summary_through == 0
-    assert not restored.recent_turns
+    assert list(restored.recent_turns) == list(memory.recent_turns)
 
 
 def _visible_lasting_tokens(text: str) -> int:
@@ -823,3 +830,49 @@ async def test_recent_notes_skip_system_plugin_reload_notes():
     await memory.add_material("note", "I want to ask him about the dream.")
 
     assert await memory.recent_notes() == ["I want to ask him about the dream."]
+
+
+async def test_missing_working_summary_cannot_hide_saved_turns(db_session):
+    memory = MemoryManager()
+    first = await memory.add_context("user", "Do not lose this.")
+    memory.snapshot.summary_through = first
+    await memory._save_snapshot(db_session, memory.snapshot)
+    await db_session.commit()
+    restored = MemoryManager()
+    await restored.load()
+    assert restored.snapshot.summary_through == 0
+    assert [turn.content for turn in restored.recent_turns] == ["Do not lose this."]
+
+
+async def test_failed_load_keeps_existing_working_view(monkeypatch):
+    memory = MemoryManager()
+    await memory.add_context("user", "Already in context.")
+    original = memory.snapshot.model_dump()
+    turns = list(memory.recent_turns)
+    remote = MemoryManager()
+    await remote.load()
+    await remote.add_context("user", "Arrived while this view was idle.")
+    await remote.update_state(StateUpdate(mood="curious", reason="A new observation."))
+    monkeypatch.setattr(memory, "_save_snapshot", AsyncMock(side_effect=OSError("Unavailable")))
+    with pytest.raises(OSError):
+        await memory.load()
+    assert memory.snapshot.model_dump() == original
+    assert list(memory.recent_turns) == turns
+
+
+async def test_load_includes_resumed_dialogue_and_observations_but_not_notes():
+    memory = MemoryManager()
+    await memory.add_context("user", "A resumed conversation.")
+    old_session = memory.session.session_id
+    await memory.new_session()
+    memory.snapshot.resume_sessions = [old_session]
+    await memory.add_context("agent", "An action observation.")
+    await memory.add_context("muika", "<heart>I will let him rest.</heart><do_nothing>")
+    await memory.add_material("note", "For a later day.")
+    restored = MemoryManager()
+    await restored.load()
+    assert [(turn.role, turn.content) for turn in restored.recent_turns] == [
+        ("user", "A resumed conversation."),
+        ("agent", "An action observation."),
+        ("muika", "<heart>I will let him rest.</heart><do_nothing>"),
+    ]

@@ -24,7 +24,8 @@ from .trace import TraceRecorder
 
 
 async def main() -> None:
-    directory, name, gateway, port, fallback = sys.argv[1:]
+    directory, name, gateway, port, fallback = sys.argv[1:6]
+    options = json.loads(sys.argv[6]) if len(sys.argv) > 6 else {}
     trace = TraceRecorder(Path(directory))
     patches = MonkeyPatch()
     app = CoreApp(patches, trace)
@@ -33,6 +34,24 @@ async def main() -> None:
     mas_config.core_node_name = name
     mas_config.local_fallback = bool(int(fallback))
     mas_config.core_priority = 100 if mas_config.local_fallback else 0
+    summary_failures = 0
+    if options.get("fail_summaries"):
+        ask = app.scripted.ask
+
+        async def summary_timeout(request, **kwargs):
+            nonlocal summary_failures
+            if request.purpose == "dialogue_summary":
+                summary_failures += 1
+                raise TimeoutError("Summary service unavailable")
+            return await ask(request, **kwargs)
+
+        patches.setattr(app.scripted, "ask", summary_timeout)
+    if options.get("handoff_reply"):
+        app.scripted.add_route(
+            when="You are continuing your companionship after a change",
+            text=options["handoff_reply"],
+            name="takeover",
+        )
     app.scripted.add_route(
         when=lambda request: "[System]" in request.prompt, text="<do_nothing>", name="observe_environment"
     )
@@ -94,6 +113,10 @@ async def main() -> None:
                         "sync_error": core.node.sync_error,
                         "ready": core.node.name in core.node.nodes,
                         "model_calls": len(app.scripted.calls),
+                        "model_requests": [
+                            {"name": call["name"], "history": call["history"]} for call in app.scripted.calls
+                        ],
+                        "summary_failures": summary_failures,
                         "conversations": sum(call["name"] == "conversation" for call in app.scripted.calls),
                         "mood": core.muika.memory.persistent.mood,
                         "turns": [turn.content for turn in core.muika.memory.recent_turns],
