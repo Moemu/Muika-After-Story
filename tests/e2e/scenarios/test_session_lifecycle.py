@@ -11,10 +11,10 @@ from muika.core.events import AdapterOfflineEvent
 from muika.core.memory.models import Intention
 from muika.core.topics import EventTopic, TopicSource
 from muika.database.db import get_session
-from muika.ipc.bootstrap import CoreBootstrap
 from muika.ipc.sync_models import SyncEntry
 from muika.ipc.sync_store import SyncStore
 from muika.models import AdapterInfo
+from muika.runtime.bootstrap import CoreBootstrap
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("daytime_initiative")]
 

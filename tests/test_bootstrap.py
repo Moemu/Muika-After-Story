@@ -8,11 +8,11 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from muika.core.memory import Fact, MemoryCategory
-from muika.ipc.bootstrap import CoreBootstrap
+from muika.runtime.bootstrap import CoreBootstrap
 
 
 async def test_memory_ready_before_connections_and_scheduler_reaches_loop(monkeypatch, db_session):
-    monkeypatch.setattr("muika.ipc.bootstrap.mas_config.gateway_url", "")
+    monkeypatch.setattr("muika.runtime.bootstrap.mas_config.gateway_url", "")
     monkeypatch.setattr(
         "muika.database.db._session_factory", async_sessionmaker(db_session.bind, expire_on_commit=False)
     )
@@ -20,9 +20,9 @@ async def test_memory_ready_before_connections_and_scheduler_reaches_loop(monkey
         monkeypatch.setattr(f"muika.core.loop.{name}", MagicMock())
     server = MagicMock()
     server.start = AsyncMock()
-    monkeypatch.setattr("muika.ipc.bootstrap.CoreWsServer", MagicMock(return_value=server))
-    monkeypatch.setattr("muika.ipc.bootstrap.CommandDispatcher.setup", MagicMock())
-    monkeypatch.setattr("muika.ipc.bootstrap.validate_template_configuration", MagicMock())
+    monkeypatch.setattr("muika.runtime.bootstrap.CoreWsServer", MagicMock(return_value=server))
+    monkeypatch.setattr("muika.runtime.bootstrap.CommandDispatcher.setup", MagicMock())
+    monkeypatch.setattr("muika.runtime.bootstrap.validate_template_configuration", MagicMock())
     bootstrap = CoreBootstrap(ipc_secret="test")
     muika = bootstrap._muika
     entered, release = asyncio.Event(), asyncio.Event()
@@ -62,9 +62,9 @@ async def test_memory_load_failure_prevents_startup(monkeypatch):
     for name in ("MuikaBrain", "Agent", "TopicManager", "DigestAgent", "ReflectionAgent"):
         monkeypatch.setattr(f"muika.core.loop.{name}", MagicMock())
     server = MagicMock(start=AsyncMock())
-    monkeypatch.setattr("muika.ipc.bootstrap.CoreWsServer", MagicMock(return_value=server))
-    monkeypatch.setattr("muika.ipc.bootstrap.CommandDispatcher.setup", MagicMock())
-    monkeypatch.setattr("muika.ipc.bootstrap.validate_template_configuration", MagicMock())
+    monkeypatch.setattr("muika.runtime.bootstrap.CoreWsServer", MagicMock(return_value=server))
+    monkeypatch.setattr("muika.runtime.bootstrap.CommandDispatcher.setup", MagicMock())
+    monkeypatch.setattr("muika.runtime.bootstrap.validate_template_configuration", MagicMock())
     bootstrap = CoreBootstrap(ipc_secret="test")
     bootstrap._muika.memory.load = AsyncMock(side_effect=RuntimeError("history unavailable"))
     bootstrap._muika.start = MagicMock()

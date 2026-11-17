@@ -111,30 +111,37 @@ async def test_submit_reports_unsupported_dependencies(manager: SelfWorkspaceMan
         await manager.submit(ws_id, "change dependency")
 
 
-async def test_submit_escalate_suspends_for_player(manager: SelfWorkspaceManager, monkeypatch):
+@pytest.mark.parametrize(
+    ("relative_path", "schema_changed"),
+    [("muika/migrations/versions/0001_add.py", True), ("muika/runtime/bootstrap.py", False)],
+)
+async def test_submit_escalate_suspends_for_player(
+    manager: SelfWorkspaceManager, monkeypatch, relative_path, schema_changed
+):
     from muika.core.code_review import get_code_reviewer
 
-    ws_id = manager.open("schema change")
-    migration = manager.tree_root(ws_id) / "muika" / "migrations" / "versions" / "0001_add.py"
-    migration.parent.mkdir(parents=True)
-    migration.write_text("def upgrade():\n    pass\n", encoding="utf-8")
+    ws_id = manager.open("change a protected component")
+    target = manager.tree_root(ws_id) / relative_path
+    target.parent.mkdir(parents=True)
+    target.write_text("def upgrade():\n    pass\n", encoding="utf-8")
 
     with pytest.raises(workspace_module.SelfWorkspaceError, match="review"):
-        await manager.submit(ws_id, "add migration")
+        await manager.submit(ws_id, "change a protected component")
 
     records = [r for r in get_code_reviewer().records() if r.status == "pending"]
     assert records
     record = records[-1]
     assert record.require_player is True
     payload = record.payload
-    assert payload["schema_changed"] is True
-    assert "记忆" in str(payload.get("warning", ""))
+    assert payload["schema_changed"] is schema_changed
+    if schema_changed:
+        assert "记忆" in str(payload.get("warning", ""))
 
 
 async def test_submit_auto_review_passes_and_writes_pointer_last(
     manager: SelfWorkspaceManager, passing_probe, approved_review, monkeypatch, tmp_path
 ):
-    from muika.ipc import supervisor
+    from muika.runtime import supervisor
 
     monkeypatch.setenv("DATA_DIR", str(mas_config.data_dir.resolve()))
     ws_id = manager.open("tune my core")
@@ -200,7 +207,7 @@ async def test_submit_refreshes_untouched_drift(
 
 
 async def test_submit_serial_gate_blocks_second_workspace(manager: SelfWorkspaceManager, monkeypatch, runtime: Path):
-    from muika.ipc import supervisor
+    from muika.runtime import supervisor
 
     monkeypatch.setenv("DATA_DIR", str(mas_config.data_dir.resolve()))
     first = manager.open("first")

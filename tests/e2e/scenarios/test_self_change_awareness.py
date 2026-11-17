@@ -315,9 +315,9 @@ async def test_boot_greeting_failure_retries_changes_without_repeating_greeting(
 async def test_repeated_channel_does_not_steal_queued_boot_change(
     core_app_factory, fast_self_change, tmp_plugin, monkeypatch
 ):
-    from muika.ipc.bootstrap import CoreBootstrap
     from muika.ipc.core_link import CoreLink
     from muika.models import AdapterInfo
+    from muika.runtime.bootstrap import CoreBootstrap
 
     app = await core_app_factory(turns=[ScriptedTurn(text="我在这里。", when="A new session")])
     await app.start()
@@ -357,9 +357,9 @@ async def test_repeated_channel_does_not_steal_queued_boot_change(
 async def test_shared_bootstrap_restart_delivers_boot_changes(
     core_app_factory, fast_self_change, tmp_plugin, boot_check_first
 ):
-    from muika.ipc.bootstrap import CoreBootstrap
     from muika.ipc.core_link import CoreLink
     from muika.models import AdapterInfo
+    from muika.runtime.bootstrap import CoreBootstrap
 
     first = await core_app_factory()
     await first.start()

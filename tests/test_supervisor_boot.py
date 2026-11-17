@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 import textwrap
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,8 +17,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from muika.ipc import supervisor
-from muika.ipc.supervisor import (
+from muika.runtime import supervisor
+from muika.runtime.supervisor import (
     RestartRecord,
     _build_child_env,
     _execute_rollback,
@@ -127,6 +130,19 @@ def data_dir(tmp_path: Path, monkeypatch) -> Path:
     return root
 
 
+@pytest.fixture
+def patch_plugin():
+    from muika.plugin.loader import load_plugin, unload_plugin
+
+    plugin = load_plugin("muika.builtin_plugins.commands")
+    from muika.builtin_plugins.commands import patch
+
+    try:
+        yield patch
+    finally:
+        unload_plugin(plugin.package_name)
+
+
 # ---------- 纯函数 ----------
 
 
@@ -136,11 +152,30 @@ def test_classify_change_whitelist_and_escalate():
     assert classify_change("configs/models.yml") == "escalated"
     assert classify_change("muika/migrations/versions/x.py") == "escalated"
     assert classify_change("tests/test_a.py") == "escalated"
+    assert classify_change("muika/runtime/new_worker.py") == "escalated"
+    assert classify_change("muika/ipc/bootstrap.py") == "escalated"
+    assert classify_change("muika/ipc/supervisor.py") == "escalated"
     assert classify_change("ipc/supervisor.py") == "rejected"
     assert classify_change("data/reviews/x.json") == "rejected"
     assert classify_change(".env") == "rejected"
     assert classify_change("plugins/x.py") == "rejected"
     assert classify_change("pyproject.toml") == "unsupported"
+
+
+def test_importing_supervisor_does_not_create_core_configuration(tmp_path: Path):
+    environment = {key: value for key, value in os.environ.items() if key.upper() != "IPC_SECRET"}
+    environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+
+    subprocess.run(
+        [sys.executable, "-c", "import muika.runtime.supervisor"],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        check=True,
+        timeout=15,
+    )
+
+    assert not (tmp_path / ".env").exists()
 
 
 def test_build_child_env_merges_env_file_and_forces_data_dir(tmp_path: Path, monkeypatch, data_dir: Path):
@@ -411,9 +446,8 @@ def test_classify_change_rejects_dotdot_paths():
     assert classify_change("muika/../data/x") == "rejected"
 
 
-def test_patch_rollback_requests_restart_with_shared_trigger(monkeypatch):
-    from muika.builtin_plugins.commands import patch as patch_plugin
-    from muika.core.restart import RestartController
+def test_patch_rollback_requests_restart_with_shared_trigger(monkeypatch, patch_plugin):
+    from muika.runtime.restart import RestartController
 
     manager = SimpleNamespace(request_rollback=AsyncMock(return_value="20261025_000000_00000042"))
     monkeypatch.setattr(patch_plugin, "get_self_workspace_manager", lambda: manager)
@@ -429,9 +463,8 @@ def test_patch_rollback_requests_restart_with_shared_trigger(monkeypatch):
     controller.handler.assert_awaited_once_with("20261025_000000_00000042", supervisor.ROLLBACK_TRIGGER, False)
 
 
-def test_patch_restart_without_supervisor_returns_message_and_sends_nothing():
-    from muika.builtin_plugins.commands import patch as patch_plugin
-    from muika.core.restart import RestartController
+def test_patch_restart_without_supervisor_returns_message_and_sends_nothing(patch_plugin):
+    from muika.runtime.restart import RestartController
 
     send = AsyncMock()
     muika = SimpleNamespace(restart=RestartController(), executor=SimpleNamespace(send_message=send))
@@ -442,9 +475,8 @@ def test_patch_restart_without_supervisor_returns_message_and_sends_nothing():
     send.assert_not_awaited()
 
 
-def test_patch_restart_reports_error_without_false_promise():
-    from muika.builtin_plugins.commands import patch as patch_plugin
-    from muika.core.restart import RestartController
+def test_patch_restart_reports_error_without_false_promise(patch_plugin):
+    from muika.runtime.restart import RestartController
 
     controller = RestartController()
     controller.handler = AsyncMock(side_effect=ValueError("A restart is already pending."))

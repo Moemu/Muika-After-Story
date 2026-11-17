@@ -6,8 +6,8 @@ from arclet.alconna import Alconna, Args, Arparma, CommandMeta, Option, Subcomma
 
 from muika.core.loop import Muika
 from muika.core.self_mod.workspace import SelfWorkspaceError, get_self_workspace_manager
-from muika.ipc import supervisor
 from muika.plugin.command import on_alconna
+from muika.runtime import supervisor
 
 alc = Alconna(
     "patch",

@@ -10,7 +10,7 @@ from muika.config import mas_config
 RestartHandler = Callable[[str | None, str, bool], Awaitable[None]]
 """宿主提供的重启入口：(workspace_id, trigger, confirm_memory_loss)。
 
-实现：``ipc/bootstrap.py::CoreBootstrap.request_restart``。
+实现：``runtime/bootstrap.py::CoreBootstrap.request_restart``。
 """
 
 
@@ -24,7 +24,7 @@ class RestartController:
         """给主人格提供真实的待重启状态。"""
         if self.handler is None or not mas_config.can_self_modify:
             return ""
-        from muika.ipc import supervisor
+        from muika.runtime import supervisor
 
         pointer = supervisor.read_boot_target()
         if pointer is None:

@@ -761,7 +761,7 @@ def _workspace_self_paths(restart_record: Optional[Mapping[str, Any]]) -> tuple[
         return set(), None
     restart_id = restart_record.get("id")
     ws_id = str(restart_record.get("workspace_id"))
-    from muika.ipc.supervisor import read_rollback_ready
+    from muika.runtime.supervisor import read_rollback_ready
 
     changes: list[Any]
     record = read_rollback_ready()

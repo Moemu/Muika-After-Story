@@ -10,7 +10,7 @@ from pathlib import Path
 
 import aiohttp
 
-from muika.ipc.supervisor import stop_tree
+from muika.runtime.supervisor import stop_tree
 
 if sys.platform == "win32":
     import win32console
@@ -19,9 +19,10 @@ STARTUP_TIMEOUT_SECONDS = 60
 """Core 冷启动与重启的等待上限；Windows 冷缓存下启动可达 20s 以上，固定 20s 会误报超时。"""
 
 
-async def run(directory: Path, port: int, mode: str) -> None:
+async def run(directory: Path, port: int, mode: str, entry: str) -> None:
     result: dict = {
         "mode": mode,
+        "entry": entry,
         "stdout_tty": sys.stdout is not None and sys.stdout.isatty(),
         "stderr_tty": sys.stderr is not None and sys.stderr.isatty(),
     }
@@ -31,8 +32,9 @@ async def run(directory: Path, port: int, mode: str) -> None:
         creationflags = 0
         if sys.platform == "win32" and mode == "background":
             creationflags = subprocess.CREATE_NO_WINDOW
+        command = [str(directory / "core_main.py")] if entry == "script" else ["-m", entry]
         process = subprocess.Popen(
-            [sys.executable, str(directory / "core_main.py"), "--port", str(port)],
+            [sys.executable, *command, "--port", str(port)],
             stdout=output if mode in {"background", "stdout_file"} else None,
             stderr=errors if mode in {"background", "stderr_file"} else None,
             creationflags=creationflags,
@@ -90,4 +92,4 @@ async def run(directory: Path, port: int, mode: str) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(run(Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3]))
+    asyncio.run(run(Path(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4]))

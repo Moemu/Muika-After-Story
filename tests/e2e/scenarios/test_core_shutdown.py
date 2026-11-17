@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from muika.ipc.supervisor import stop_tree
+from muika.runtime.supervisor import stop_tree
 
 pytestmark = pytest.mark.e2e
 ROOT = Path(__file__).resolve().parents[3]
@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-from muika.ipc import supervisor
+from muika.runtime import supervisor
 
 directory = Path.cwd()
 mode, signum, transport = sys.argv[1], int(sys.argv[2]), sys.argv[3]
@@ -55,7 +55,7 @@ if supervisor.lifecycle_directory() is None:
     supervisor.main([])
 else:
     supervisor.watch_parent()
-    from muika.ipc import bootstrap
+    from muika.runtime import bootstrap
     bootstrap.init_logger = MagicMock()
     bootstrap.init_db = AsyncMock()
     bootstrap.cleanup_servers = AsyncMock()

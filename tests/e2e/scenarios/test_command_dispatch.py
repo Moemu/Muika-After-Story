@@ -13,12 +13,12 @@ import muika
 from muika.core.actions.tools.rss._schema import RSSSource
 from muika.database.crud import RssDigestCacheCRUD, TopicHistoryCRUD, UsageORM
 from muika.database.db import get_session, observe_commits
-from muika.ipc.bootstrap import CoreBootstrap
 from muika.ipc.sync_store import SyncStore
 from muika.llm._wrapper import record_plugin_usage
 from muika.models import AdapterInfo
 from muika.plugin.command import on_alconna
 from muika.plugin.loader import load_plugins, reload_plugin, unload_plugin
+from muika.runtime.bootstrap import CoreBootstrap
 from tests.e2e.harness import ScriptedTurn
 from tests.e2e.harness.scripted_llm import ScriptedLLM
 

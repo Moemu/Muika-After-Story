@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from muika.config import mas_config
 from muika.models import AdapterInfo
 from muika.plugin.func_call.context import tool_context
+from muika.runtime.restart import RestartController
 from muika.utils.logger import logger
 from muika.utils.utils import parse_duration
 
@@ -46,7 +47,6 @@ from .memory import MemoryManager, StateUpdate
 from .memory.reasoning import MemoryReasoner
 from .memory.reflection import ReflectionAgent
 from .processes import get_process_manager
-from .restart import RestartController
 from .self_change import SelfChangeDispatcher
 from .state import ActiveTopicState, MuikaState
 from .topics import (

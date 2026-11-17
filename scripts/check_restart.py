@@ -144,7 +144,7 @@ async def restart_probe(muika: Muika):
         supervisor = None
         try:
             if launcher is None:
-                entry = ["-m", "muika.ipc.bootstrap"] if module else ["core_main.py"]
+                entry = ["-m", "muika.runtime.bootstrap"] if module else ["core_main.py"]
                 popen = subprocess.Popen(
                     [sys.executable, *entry, "--port", str(port)], cwd=repo, env=env, stdout=log, stderr=log
                 )
@@ -186,7 +186,7 @@ async def restart_probe(muika: Muika):
                     [
                         str(scripts / ("python.exe" if sys.platform == "win32" else "python")),
                         "-c",
-                        "import muika.ipc.bootstrap; print('Fixture interpreter ready')",
+                        "import muika.runtime.bootstrap; print('Fixture interpreter ready')",
                     ],
                     cwd=repo,
                     env=env,

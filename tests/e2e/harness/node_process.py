@@ -12,12 +12,12 @@ from muika.config import mas_config
 from muika.core.memory.models import StateUpdate
 from muika.database.db import get_session, init_db
 from muika.database.orm_models import ExperienceORM
-from muika.ipc.bootstrap import CoreBootstrap
 from muika.llm._schema import ToolCall
 from muika.llm.utils.tools import dispatch_tool
 from muika.plugin import load_plugins
 from muika.plugin.func_call import get_tool_list
 from muika.plugin.func_call.context import tool_context
+from muika.runtime.bootstrap import CoreBootstrap
 
 from .core_app import CoreApp
 from .trace import TraceRecorder

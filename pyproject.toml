@@ -79,6 +79,8 @@ markers = [
 omit = [
     "muika/llm/providers/*",
     "muika/ipc/*",
+    "muika/runtime/bootstrap.py",
+    "muika/runtime/supervisor.py",
     "muika/migrations/*",
     "muika/plugin/*",
     "muika/builtin_plugins/*",

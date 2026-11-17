@@ -414,7 +414,7 @@ class SelfWorkspaceManager:
         """终审门：冲突检测 → 分类 → Review → 探针 → 快照 → 备份 → manifest → 指针。"""
         if not mas_config.can_self_modify:
             raise SelfWorkspaceError("Self-modification is disabled by configuration.")
-        from muika.ipc import supervisor
+        from muika.runtime import supervisor
 
         capability = self._deployment_capability()
         if capability is not None:
@@ -587,7 +587,7 @@ class SelfWorkspaceManager:
 
     def discard(self, ws_id: str, reason: str) -> str:
         """放弃工作区；若指针指向它则一并清除。"""
-        from muika.ipc import supervisor
+        from muika.runtime import supervisor
 
         capability = self._deployment_capability()
         if capability is not None:
@@ -614,7 +614,7 @@ class SelfWorkspaceManager:
 
         :raises SelfWorkspaceError: 无可回滚记录，或需 ``--confirm-memory-loss`` 而未确认
         """
-        from muika.ipc import supervisor
+        from muika.runtime import supervisor
 
         capability = self._deployment_capability()
         if capability is not None:
