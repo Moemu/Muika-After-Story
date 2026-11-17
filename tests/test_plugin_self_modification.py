@@ -14,9 +14,9 @@ import pytest
 
 from muika.config import mas_config
 from muika.core.actions.tools._plugin import plugin_load
-from muika.core.memory.reasoning import MemoryReasoner
 from muika.core.self_mod import SelfModError
 from muika.core.self_mod.plugin_deployer import PluginDeployer
+from muika.llm.context import ContextCompactor
 from muika.plugin.exceptions import PluginImportError
 from muika.plugin.loader import get_plugins, load_plugin, unload_plugin
 from muika.plugin.manager import PluginManager
@@ -236,8 +236,7 @@ async def test_activation_failure_restores_old_file(deploy_env, monkeypatch, fak
     agent = Agent.__new__(Agent)
     agent.action_lock = asyncio.Lock()
     agent.model = fake_model
-    agent.summarize_model = fake_model
-    agent.memory_reasoner = MemoryReasoner(fake_model)
+    agent.compactor = ContextCompactor(fake_model)
     monkeypatch.setattr("muika.core.agent.agent.get_model_config", lambda name: fake_model.config)
     agent._skill_manager = MagicMock()
     agent._skill_manager.render_prompt_section.return_value = ""

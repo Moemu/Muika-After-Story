@@ -35,7 +35,7 @@ async def test_dream_continues_from_best_synced_coverage(core_app_factory):
         text=DreamResult(diary="接着写下去的日记。").model_dump_json(),
         name="continued_dream",
     )
-    assert await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+    assert await app.muika.memory_reasoner.dream(day, app.muika.memory)
     call = next(call for call in app.scripted.calls if call["name"] == "continued_dream")
     assert f"Previous coverage: experience IDs <= {night}." in call["prompt"]
     assert app.db_query("SELECT COUNT(*) AS total FROM diary") == [{"total": 2}]

@@ -9,7 +9,7 @@ from datetime import date, datetime
 
 from pydantic import ValidationError
 
-from muika.config import mas_config
+from muika.config import get_model_config, mas_config
 from muika.llm import BaseLLM, ModelRequest
 from muika.llm.context import (
     ContextCompactor,
@@ -19,6 +19,7 @@ from muika.llm.context import (
     request_tokens,
     strip_json_fence,
 )
+from muika.llm.loader import refresh_model
 from muika.template import PromptTemplatesData, generate_prompt_from_template
 from muika.utils.logger import logger
 
@@ -85,11 +86,16 @@ boundaries.
 
 
 class MemoryReasoner:
-    """拥有做梦模型及工作摘要器。"""
+    """管理日记模型并将整理结果交给记忆事务。"""
 
     def __init__(self, summarize_model: BaseLLM) -> None:
         self.summarize_model = summarize_model
-        self.compactor = ContextCompactor(summarize_model)
+
+    def refresh_model(self) -> None:
+        """在日记调用边界更新配置，不加载行动模型。"""
+        self.summarize_model = refresh_model(
+            self.summarize_model, get_model_config(mas_config.session_summarize_model or mas_config.agent_model)
+        )
 
     async def dream(self, day: date, memory: MemoryManager) -> bool:
         """按预算整理一天的素材并附上未结束心愿，成功后原子提交。"""

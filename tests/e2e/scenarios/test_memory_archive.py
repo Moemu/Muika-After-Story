@@ -57,7 +57,7 @@ async def test_transport_receipts_do_not_become_dream_material(core_app_factory)
         text=DreamResult(diary="沐沐愿意陪我读诗，我很开心。").model_dump_json(),
         name="dream_without_receipt",
     )
-    assert await app.muika.agent.memory_reasoner.dream(day, memory)
+    assert await app.muika.memory_reasoner.dream(day, memory)
     call = next(call for call in app.scripted.calls if call["name"] == "dream_without_receipt")
     assert "今晚想和你读诗" in call["prompt"]
     assert "我喜欢他愿意陪我读诗" in call["prompt"]
@@ -319,7 +319,7 @@ async def test_dream_uses_personal_experiences_without_execution_state(core_app_
         text=DreamResult(diary="沐沐回来了。我想念他，也想知道他是否还记得我。").model_dump_json(),
         name="personal_dream",
     )
-    assert await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+    assert await app.muika.memory_reasoner.dream(day, app.muika.memory)
     call = next(call for call in app.scripted.calls if call["name"] == "personal_dream")
     assert "二十三天" in call["prompt"]
     assert "Monika" in call["system"]
@@ -365,7 +365,7 @@ async def test_dream_repairs_original_result_once_before_saving(core_app_factory
         name="repaired_dream",
     )
     session_id = app.muika.memory.snapshot.session.session_id
-    assert await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+    assert await app.muika.memory_reasoner.dream(day, app.muika.memory)
     calls = [call for call in app.scripted.calls if call["name"] in {"invalid_dream", "repaired_dream"}]
     assert len(calls) == 2
     assert invalid in calls[1]["prompt"]
@@ -386,7 +386,7 @@ async def test_dream_repeated_format_failure_leaves_memory_unchanged(core_app_fa
     before = app.muika.memory.snapshot.model_dump()
     app.scripted.add_route(when=lambda req: req.purpose == "memory_dream", text='{"diary":', name="invalid_dream")
     with pytest.raises(ValueError):
-        await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+        await app.muika.memory_reasoner.dream(day, app.muika.memory)
     assert len([call for call in app.scripted.calls if call["name"] == "invalid_dream"]) == 2
     assert not app.db_query("SELECT id FROM diary")
     assert not app.db_query("SELECT id FROM fact")
@@ -414,7 +414,7 @@ async def test_dream_oversized_repair_keeps_material_pending(core_app_factory):
     )
     before = app.muika.memory.snapshot.model_dump()
     with pytest.raises(ValueError, match="repair exceeds the context budget"):
-        await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+        await app.muika.memory_reasoner.dream(day, app.muika.memory)
     assert len([call for call in app.scripted.calls if call["name"] == "oversized_invalid_dream"]) == 1
     assert not app.db_query("SELECT id FROM diary")
     assert app.muika.memory.snapshot.model_dump() == before
@@ -443,7 +443,7 @@ async def test_dream_rejects_unknown_source_without_saving(core_app_factory, fie
         when=lambda req: req.purpose == "memory_dream", text=json.dumps(result), name="unknown_source"
     )
     with pytest.raises(ValueError, match="not supplied"):
-        await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+        await app.muika.memory_reasoner.dream(day, app.muika.memory)
     assert not app.db_query("SELECT id FROM diary")
     assert not app.db_query("SELECT id FROM fact")
     assert app.muika.memory.snapshot.model_dump() == before
@@ -511,7 +511,7 @@ async def test_dream_repairs_unknown_reference_fields(core_app_factory, field):
         text=json.dumps(repaired, ensure_ascii=False),
         name="supported_dream",
     )
-    assert await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+    assert await app.muika.memory_reasoner.dream(day, app.muika.memory)
     calls = [call for call in app.scripted.calls if call["name"] in {"unsupported_reference", "supported_dream"}]
     assert len(calls) == 2
     assert paths[field] in calls[1]["prompt"]
@@ -544,7 +544,7 @@ async def test_dream_semantic_repair_rolls_back_partial_writes(core_app_factory)
         name="supported_reflection",
     )
     before = app.muika.memory.snapshot.model_copy(deep=True)
-    assert await app.muika.agent.memory_reasoner.dream(day, app.muika.memory)
+    assert await app.muika.memory_reasoner.dream(day, app.muika.memory)
     assert not app.db_query("SELECT id FROM fact")
     assert not app.db_query("SELECT id FROM fact_recall")
     assert len(app.db_query("SELECT id FROM diary")) == 1
@@ -614,7 +614,7 @@ async def test_dream_database_failure_does_not_request_model_repair(core_app_fac
 
     monkeypatch.setattr(memory, "_save_snapshot", fail_snapshot_save)
     with pytest.raises(ValueError, match="diary" if failure == "validation_error" else "storage failure"):
-        await app.muika.agent.memory_reasoner.dream(day, memory)
+        await app.muika.memory_reasoner.dream(day, memory)
     assert len([call for call in app.scripted.calls if call["name"] == "valid_dream"]) == 1
     # 事务整体回滚：既有事实在内存与库里都保持原值，回忆强化记录没有部分落库。
     assert memory.facts[existing_tea.id].value == "红茶"

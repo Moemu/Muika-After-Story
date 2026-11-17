@@ -278,7 +278,7 @@ def engine(monkeypatch, redirect_get_session):
     engine.agent.model.config = ModelConfig(provider="_echo")
     engine.agent.model.ask = AsyncMock(return_value=ModelCompletions(text="We talked about a small personal detail."))
     engine.brain.compactor = ContextCompactor(engine.agent.model)
-    engine.agent.memory_reasoner.compactor = ContextCompactor(engine.agent.model)
+    engine.agent.compactor = ContextCompactor(engine.agent.model)
     return engine
 
 

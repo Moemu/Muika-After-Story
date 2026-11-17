@@ -439,7 +439,7 @@ class AgentTasks:
             revision = task.revision
             model = self.agent.model
             preparer = TaskContextPreparer(
-                task, self.store, self.agent.memory_reasoner.compactor, self._compaction_failures, self._save
+                task, self.store, self.agent.compactor, self._compaction_failures, self._save
             )
 
             started = perf_counter()

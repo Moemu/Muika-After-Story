@@ -65,7 +65,7 @@ def factory(monkeypatch):
         agent = MagicMock()
         agent.action_lock = asyncio.Lock()
         agent.model = StepModel(script)
-        agent.memory_reasoner.compactor = ContextCompactor(agent.model)
+        agent.compactor = ContextCompactor(agent.model)
         agent.build_request = lambda command, state=None, read_only=False: ModelRequest(
             command, tools=get_tool_list("read_only" if read_only else None)
         )
@@ -90,7 +90,7 @@ async def test_failed_compaction_waits_for_growth_or_changed_model(factory, monk
     task.messages = [ModelMessage(role="user", content="evidence " * 1600)]
     model = manager.agent.model
     model.config = ModelConfig(provider="_echo", context_window=8192, max_tokens=1024)
-    compactor = manager.agent.memory_reasoner.compactor
+    compactor = manager.agent.compactor
     compact = AsyncMock(side_effect=lambda request, messages, config, **kwargs: (list(messages), 0, ""))
     monkeypatch.setattr(compactor, "compact_messages", compact)
     request = ModelRequest("inspect")
@@ -123,7 +123,7 @@ async def test_action_context_prepares_once_and_forced_retry_saves_before_sendin
     model = Openai(
         ModelConfig(provider="openai", model_name="test", api_key="test", context_window=8192, max_tokens=1024)
     )
-    compactor = manager.agent.memory_reasoner.compactor
+    compactor = manager.agent.compactor
     compacted = [ModelMessage(role="user", content="Saved evidence and exact source reference.")]
     preparations = []
     requests = []

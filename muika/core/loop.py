@@ -43,8 +43,9 @@ from .events import (
 )
 from .executor import Executor, SendReceipt
 from .memory import MemoryManager, StateUpdate
+from .memory.reasoning import MemoryReasoner
+from .memory.reflection import ReflectionAgent
 from .processes import get_process_manager
-from .reflection import ReflectionAgent
 from .restart import RestartController
 from .self_change import SelfChangeDispatcher
 from .state import ActiveTopicState, MuikaState
@@ -115,12 +116,13 @@ class Muika:
         """自我变更感知调度器；由 CoreBootstrap / 测试 harness 接线。"""
 
         self.brain = MuikaBrain()
+        self.memory_reasoner = MemoryReasoner(self.brain.compactor.model)
         self.agent = Agent()
         self.agent_tasks = AgentTasks(self.agent, self.state, self.executor, self.event_queue)
         self.topic_manager = TopicManager()
         self.digest_agent = DigestAgent(self.topic_manager)
         self.reflection = ReflectionAgent(
-            agent=self.agent,
+            reasoner=self.memory_reasoner,
             memory=self.memory,
             state=self.state,
             executor=self.executor,

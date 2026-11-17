@@ -256,7 +256,7 @@ class CommandDispatcher:
         from muika.core.executor import Executor
         from muika.core.loop import Muika as MuikaCls
         from muika.core.memory import MemoryManager
-        from muika.core.reflection import ReflectionAgent
+        from muika.core.memory.reflection import ReflectionAgent
         from muika.core.state import MuikaState
         from muika.core.topics import TopicManager
         from muika.plugin.manager import PluginManager, get_plugin_manager

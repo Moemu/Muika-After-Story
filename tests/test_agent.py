@@ -15,9 +15,9 @@ import pytest
 from muika.config import mas_config
 from muika.core.agent.agent import Agent
 from muika.core.memory import MemoryManager
-from muika.core.memory.reasoning import MemoryReasoner
 from muika.core.state import MuikaState
 from muika.llm import ModelConfig
+from muika.llm.context import ContextCompactor
 
 
 @pytest.fixture(autouse=True)
@@ -29,8 +29,7 @@ def _agent(fake_model, fake_summarize=None) -> Agent:
     agent = Agent.__new__(Agent)
     agent.action_lock = asyncio.Lock()
     agent.model = fake_model
-    agent.summarize_model = fake_summarize or fake_model
-    agent.memory_reasoner = MemoryReasoner(agent.summarize_model)
+    agent.compactor = ContextCompactor(fake_summarize or fake_model)
     agent._skill_manager = cast(Any, SimpleNamespace(render_prompt_section=lambda: ""))
     return agent
 
@@ -75,14 +74,13 @@ def test_named_models_refresh_at_request_boundary_including_summary_only_changes
     patches = _cmd_patches()
     with patches[0], patches[1]:
         agent.build_request("unchanged")
-        assert agent.model is action and agent.summarize_model is summary
+        assert agent.model is action and agent.compactor.model is summary
         configs["summary"] = summary.config.model_copy(update={"context_window": 200000})
         agent.build_request("summary changed")
-        assert agent.model is action and agent.summarize_model is not summary
-        assert agent.memory_reasoner.compactor.model.config.context_window == 200000
+        assert agent.model is action and agent.compactor.model is not summary
+        assert agent.compactor.model.config.context_window == 200000
         assert summary.config.context_window == 131072
         configs["action"] = action.config.model_copy(update={"context_window": 1000000})
         agent.build_request("action changed")
     assert agent.model is not action and action.config.context_window == 131072
-    assert agent.memory_reasoner.summarize_model is agent.summarize_model
-    assert agent.model.compactor is agent.memory_reasoner.compactor
+    assert agent.model.compactor is agent.compactor

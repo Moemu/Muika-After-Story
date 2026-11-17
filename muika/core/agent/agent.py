@@ -1,4 +1,4 @@
-"""执行 Muika 的行动意图，并连接记忆工具和日记整理。"""
+"""组装行动请求并管理行动模型及其上下文压缩器。"""
 
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ from muika.config import get_model_config, mas_config
 
 # 导入工具模块以完成注册。
 from muika.core.actions import tools as _tools  # noqa: F401
-from muika.core.memory.reasoning import MemoryReasoner
 from muika.core.state import MuikaState
 from muika.llm import ModelRequest, load_model
+from muika.llm.context import ContextCompactor
 from muika.llm.loader import refresh_model
 from muika.plugin.func_call import get_tool_list
 from muika.plugin.skills import get_skill_manager
@@ -21,30 +21,27 @@ from muika.template.loader import generate_prompt_from_template
 
 
 class Agent:
-    """提供行动模型、执行提示及记忆处理能力。"""
+    """提供行动模型、执行提示和行动上下文压缩。"""
 
     def __init__(self) -> None:
         self.action_lock = asyncio.Lock()
         agent_cfg = get_model_config(mas_config.agent_model)
         summarize_model_cfg = get_model_config(mas_config.session_summarize_model or mas_config.agent_model)
         self.model = load_model(agent_cfg)
-        self.summarize_model = load_model(summarize_model_cfg)
-        self.memory_reasoner = MemoryReasoner(self.summarize_model)
-        self.model.compactor = self.memory_reasoner.compactor
+        self.compactor = ContextCompactor(load_model(summarize_model_cfg))
+        self.model.compactor = self.compactor
 
         # 技能管理器：启动时扫描技能目录并启动热重载监听
         self._skill_manager = get_skill_manager()
 
     def refresh_models(self) -> None:
-        """在调用边界更新行动、日记和工作摘要使用的模型。"""
+        """在调用边界更新行动及其摘要模型。"""
         model = refresh_model(self.model, get_model_config(mas_config.agent_model))
         summarize_model = refresh_model(
-            self.summarize_model, get_model_config(mas_config.session_summarize_model or mas_config.agent_model)
+            self.compactor.model, get_model_config(mas_config.session_summarize_model or mas_config.agent_model)
         )
-        self.model, self.summarize_model = model, summarize_model
-        self.memory_reasoner.summarize_model = summarize_model
-        self.memory_reasoner.compactor.model = summarize_model
-        model.compactor = self.memory_reasoner.compactor
+        self.model, self.compactor.model = model, summarize_model
+        model.compactor = self.compactor
 
     def build_request(self, command: str, state: MuikaState | None = None, *, read_only: bool = False) -> ModelRequest:
         """组装当前模板、技能、工具和实际运行环境。"""

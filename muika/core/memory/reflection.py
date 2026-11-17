@@ -4,20 +4,24 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
 from muika.config import mas_config
-from muika.core.agent.agent import Agent
-from muika.core.executor import Executor
-from muika.core.memory import MemoryManager
-from muika.core.state import MuikaState
 from muika.utils.logger import logger
+
+from .manager import MemoryManager
+from .reasoning import MemoryReasoner
+
+if TYPE_CHECKING:
+    from muika.core.executor import Executor
+    from muika.core.state import MuikaState
 
 
 class ReflectionAgent:
     """拥有日记整理的串行入口和失败重试间隔。"""
 
-    def __init__(self, agent: Agent, memory: MemoryManager, state: MuikaState, executor: Executor) -> None:
-        self._agent, self._memory, self._state, self._executor = agent, memory, state, executor
+    def __init__(self, reasoner: MemoryReasoner, memory: MemoryManager, state: MuikaState, executor: Executor) -> None:
+        self._reasoner, self._memory, self._state, self._executor = reasoner, memory, state, executor
         self._lock = asyncio.Lock()
         self._retry_after: datetime | None = None
 
@@ -46,8 +50,8 @@ class ReflectionAgent:
                 if not manual and not self._idle():
                     break
                 logger.info(f"[Dream] Writing diary for {day}.")
-                self._agent.refresh_models()
-                if await self._agent.memory_reasoner.dream(day, self._memory):
+                self._reasoner.refresh_model()
+                if await self._reasoner.dream(day, self._memory):
                     count += 1
                     logger.info(f"Muika saved her diary for {day}.")
             return count

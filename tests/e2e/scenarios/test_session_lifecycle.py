@@ -76,16 +76,17 @@ async def test_merged_active_dialogue_defers_reading(core_app_factory, memory_pr
     app = await core_app_factory(turns=[ScriptedTurn(text="不应插话。")])
     await app.start()
     memory = app.muika.memory
-    if local_dialogue:
-        await memory.add_context(
-            "user", "先前的对话。", timestamp=datetime.now() - timedelta(seconds=SESSION_IDLE_TIMEOUT + 1)
-        )
     store = SyncStore("pc")
     await store.initialize()
     # 远端活动发生在本测试启动远端进程之后；时间窗从此刻开始，避免依赖固定秒数预算。
     sync_started = datetime.now()
     remote = await memory_process("server")
     branch = await remote.command(action="material", kind="user", text="另一设备上正在聊的话。")
+    # 远端完成初始化后再注入过期对话，避免启动等待期间先触发本地会话结束。
+    if local_dialogue:
+        await memory.add_context(
+            "user", "先前的对话。", timestamp=datetime.now() - timedelta(seconds=SESSION_IDLE_TIMEOUT + 1)
+        )
     session_id = memory.session.session_id
     for entry in branch["entries"]:
         await store.apply(SyncEntry.model_validate(entry), preserve_state=True)

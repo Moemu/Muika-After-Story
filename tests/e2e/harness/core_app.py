@@ -129,6 +129,7 @@ class CoreApp:
         mp.setattr("muika.core.brain.get_model_config_manager", lambda: manager)
         mp.setattr("muika.core.agent.agent.load_model", load_scripted)
         mp.setattr("muika.core.agent.agent.get_model_config", get_config)
+        mp.setattr("muika.core.memory.reasoning.get_model_config", get_config)
         mp.setattr("muika.core.agent.agent.get_skill_manager", _StubSkillManager)
         mp.setattr("muika.core.digest_agent.get_model_config", get_config)
         mp.setattr("muika.core.digest_agent.load_model", load_scripted)
