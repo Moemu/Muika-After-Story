@@ -5,9 +5,11 @@ import os
 import secrets
 import threading
 import time
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Callable, List, Literal, Optional
+from zoneinfo import ZoneInfo
 
 import yaml as yaml_
 from pydantic import (
@@ -64,6 +66,8 @@ class MASConfig(BaseSettings):
     """活动节点失联时的接管优先级，数值越大越优先。"""
     local_fallback: bool = False
     """仅在主 PC 开启：入口失联时继续本地活动。"""
+    player_timezone: ZoneInfo | None = None
+    """对话、问候和提醒使用的 IANA 时区。未设置时使用进程的本地时区。"""
     ipc_secret: str = ""
     """IPC 通信的预共享密钥。Bot 连接 Core 时需携带此 Token。
     留空时 Core 启动会自动生成并写入 .env 文件。"""
@@ -160,6 +164,11 @@ class MASConfig(BaseSettings):
             if not values.get("proxy"):
                 values["proxy"] = legacy
         return values
+
+    def to_player_time(self, stamp: datetime) -> datetime:
+        """按玩家时区显示时间。无时区的输入使用 Core 进程的本地时区。"""
+        zone = self.player_timezone
+        return stamp.astimezone(zone) if zone is not None else stamp
 
     @property
     def scratch_dir(self) -> Path:

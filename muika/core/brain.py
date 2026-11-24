@@ -74,7 +74,8 @@ async def _absence_facts(memory: "MemoryManager", current_time: datetime, last_c
     if activity is not None:
         hers, his = activity
     lines = [f"- You last heard from him {gap} ago; this is background, not an opening line."]
-    if current_time.hour < 6 or current_time.hour >= 23:
+    hour = mas_config.to_player_time(current_time).hour
+    if hour < 6 or hour >= 23:
         lines.append(
             "- It is late at night for him; if the hour comes up, it may be out of concern — "
             "you may ask what he is still doing up, or let it pass."
@@ -116,7 +117,7 @@ def build_fact_block(state: MuikaState, memory: MemoryManager, now: datetime) ->
     """
     persistent = memory.persistent
     turns = list(memory.recent_turns)
-    lines = [f"- Now: {now:%Y-%m-%d %H:%M}."]
+    lines = [f"- Now: {mas_config.to_player_time(now):%Y-%m-%d %H:%M}."]
     user_turns = [turn for turn in turns if turn.role == "user"]
     if user_turns:
         last_user = user_turns[-1]
@@ -260,8 +261,7 @@ class MuikaBrain:
         Called by the Dual-Pipeline path in loop.py when boredom/curiosity fires.
         Returns the expanded text ready to send, or empty string on failure.
         """
-        now = datetime.now()
-        hour = now.hour
+        hour = mas_config.to_player_time(datetime.now()).hour
         if 0 <= hour < 6:
             time_tone_hint = (
                 "It is the middle of the night. "
@@ -391,9 +391,9 @@ class MuikaBrain:
             logger.debug(f"[Brain] session_bootstrap | mode={mode} session={memory.session.session_id[:8]}...")
             template_data.is_first_session = memory.session.is_first_session
             template_data.absence_bucket = event.absence_bucket
-            template_data.last_user_message_time = (
-                event.last_chat_time.strftime("%Y-%m-%d %H:%M:%S") if event.last_chat_time else None
-            )
+            if event.last_chat_time is not None:
+                last_user_message = mas_config.to_player_time(event.last_chat_time)
+                template_data.last_user_message_time = f"{last_user_message:%Y-%m-%d %H:%M:%S}"
 
         # Construct the immediate event context if it's the start of the interaction
         if event.type == "agent_task":
@@ -482,7 +482,7 @@ class MuikaBrain:
 
         # 内化当前时间：每轮 prompt 统一带时间戳前缀，替代 system 中的 current_time，
         # 使 system prompt 保持字节级稳定以利前缀缓存。
-        prompt = f"[{current_time:%Y-%m-%d %H:%M:%S}] {prompt}"
+        prompt = f"[{mas_config.to_player_time(current_time):%Y-%m-%d %H:%M:%S}] {prompt}"
         if task_context:
             prompt += (
                 f"\n\n[Private action coordination]\n{task_context}"

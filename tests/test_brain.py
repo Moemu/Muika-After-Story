@@ -6,6 +6,7 @@
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from mcp.types import Tool
@@ -123,13 +124,18 @@ async def test_generate_reply_user_message_prompt(fake_llm_factory):
     assert result == "Hi!"
 
 
-async def test_generate_reply_accepts_fixed_clock(fake_llm_factory):
+@pytest.mark.parametrize(
+    ("zone", "expected"),
+    [(None, "[2026-08-14 16:34:56]"), ("Asia/Shanghai", "[2026-08-15 00:34:56]")],
+)
+async def test_generate_reply_uses_player_clock(fake_llm_factory, monkeypatch, zone, expected):
     fake = fake_llm_factory(response=ModelCompletions(text="Hi!"))
     brain = _brain(fake)
-    fixed = datetime.fromisoformat("2026-08-14T12:34:56+08:00")
+    fixed = datetime.fromisoformat("2026-08-14T16:34:56+00:00")
+    monkeypatch.setattr(mas_config, "player_timezone", ZoneInfo(zone) if zone else None, raising=False)
     with patch("muika.core.brain.generate_prompt_from_template", return_value="SYSTEM"):
         await brain.generate_reply(_user_event(), MuikaState(), _memory(), now=fixed)
-    assert fake.requests[0].prompt.startswith("[2026-08-14 12:34:56]")
+    assert fake.requests[0].prompt.startswith(expected)
 
 
 async def test_generate_reply_strips_think(fake_llm_factory):

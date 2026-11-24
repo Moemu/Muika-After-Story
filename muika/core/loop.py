@@ -210,11 +210,12 @@ class Muika:
 
         # 时段问候：与 boredom/curiosity 解耦；玩家安静足够久且该时段有历史活动才触发
         now = datetime.now()
-        slot = greeting_slot_at(now)
+        player_now = mas_config.to_player_time(now)
+        slot = greeting_slot_at(player_now)
         if (
             slot is not None
             and (now - self.state.last_interaction).total_seconds() >= GREETING_QUIET_SECONDS
-            and self.memory.hour_active_rate(now.hour)
+            and self.memory.hour_active_rate(player_now.hour)
         ):
             logger.debug(f"TimeTick: greeting window {slot} -- topic pipeline.")
             return "topic"

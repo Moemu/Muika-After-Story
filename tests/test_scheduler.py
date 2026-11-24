@@ -4,13 +4,17 @@ import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
 
 import pytest
+from sqlalchemy import select
 
 import muika.core.actions.tools  # noqa: F401  工具注册依赖导入副作用
+from muika.config import mas_config
 from muika.core.executor import Executor
-from muika.core.scheduler import Scheduler
+from muika.core.scheduler import Reminder, Scheduler
 from muika.core.state import MuikaState
+from muika.database.orm_models import SyncStateORM
 from muika.llm._schema import ToolCall
 from muika.llm.utils.tools import dispatch_tool
 from muika.plugin.func_call import get_function_calls
@@ -103,6 +107,24 @@ async def test_absolute_time_uses_actual_instant(monkeypatch, zone):
     await scheduler.schedule("future", trigger_at=target.isoformat())
     await asyncio.sleep(0)
     assert wait.await_args.args[0] == 30
+    await scheduler.close()
+
+
+async def test_naive_absolute_reminder_in_player_timezone(monkeypatch, db_session, session_ctx_factory):
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 23, 16, 0, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(mas_config, "player_timezone", ZoneInfo("Asia/Shanghai"), raising=False)
+    monkeypatch.setattr("muika.core.scheduler.datetime", FixedClock)
+    monkeypatch.setattr("muika.core.scheduler.get_session", lambda: session_ctx_factory(db_session))
+    scheduler = Scheduler(asyncio.Queue())
+    scheduler.persistent = True
+    await scheduler.activate(False)
+    await scheduler.schedule("midnight reminder", trigger_at="2026-11-24T00:15:00")
+    saved = Reminder.model_validate_json(await db_session.scalar(select(SyncStateORM.payload)))
+    assert datetime.fromtimestamp(saved.when, timezone.utc) == datetime(2026, 11, 23, 16, 15, tzinfo=timezone.utc)
     await scheduler.close()
 
 

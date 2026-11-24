@@ -40,6 +40,10 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# Keep IANA timezone data available for PLAYER_TIMEZONE at runtime.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
 # 从构建阶段复制已安装的虚拟环境
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"

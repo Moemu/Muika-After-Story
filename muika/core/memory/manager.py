@@ -96,6 +96,11 @@ DIALOGUE_KINDS = ("user", "muika")
 """可进入对话摘要的经历类型；行动回执属于运行记录，不参与关系摘要。"""
 
 
+def _activity_window(now: datetime) -> tuple[datetime, datetime]:
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return today - timedelta(days=ACTIVITY_HISTORY_DAYS), today
+
+
 def _dialogue_activity_filter() -> ColumnElement[bool]:
     """筛选实际对话消息，排除仅供私有连续性使用的沉默记录。"""
     return and_(
@@ -196,25 +201,26 @@ class MemoryManager:
         return self.snapshot.first_interaction_at is not None or bool(self.facts)
 
     def can_initiate_at(self, now: datetime) -> bool:
-        """按进程本地时间和历史独立开场，判断是否适合主动发起对话。"""
+        """按玩家时区和历史独立开场，判断是否适合主动发起对话。"""
+        now = mas_config.to_player_time(now)
         if QUIET_END_HOUR <= now.hour < QUIET_START_HOUR:
             return True
-        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        start = today - timedelta(days=ACTIVITY_HISTORY_DAYS)
+        start, today = _activity_window(now)
         context_start = start - timedelta(seconds=SESSION_IDLE_TIMEOUT)
         active_days = set()
         matching_days = set()
         previous: datetime | None = None
         day_seconds = timedelta(days=1).total_seconds()
         for stamp, kind in self._dialogue_times:
-            if not context_start <= stamp < today:
+            player_stamp = mas_config.to_player_time(stamp)
+            if not context_start <= player_stamp < today:
                 continue
-            if kind == "user" and stamp >= start:
-                active_days.add(stamp.date())
+            if kind == "user" and player_stamp >= start:
+                active_days.add(player_stamp.date())
                 if previous is None or (stamp - previous).total_seconds() >= SESSION_IDLE_TIMEOUT:
-                    distance = (stamp - now).total_seconds() % day_seconds
+                    distance = (player_stamp - now).total_seconds() % day_seconds
                     if min(distance, day_seconds - distance) <= ACTIVITY_MATCH_WINDOW:
-                        matching_days.add(stamp.date())
+                        matching_days.add(player_stamp.date())
             previous = stamp
         return len(active_days) >= ACTIVITY_MIN_DAYS and len(matching_days) >= ACTIVITY_MIN_MATCHING_DAYS
 
@@ -223,7 +229,10 @@ class MemoryManager:
         if not self._dialogue_times:
             return True
         since = datetime.now() - timedelta(days=days)
-        return any(kind == "user" and stamp >= since and stamp.hour == hour for stamp, kind in self._dialogue_times)
+        return any(
+            kind == "user" and stamp >= since and mas_config.to_player_time(stamp).hour == hour
+            for stamp, kind in self._dialogue_times
+        )
 
     async def _save_snapshot(self, db: AsyncSession, snapshot: MemorySnapshot) -> None:
         await db.merge(MemoryRuntimeORM(id=1, payload=snapshot.model_dump_json()))
@@ -259,9 +268,8 @@ class MemoryManager:
                         _dialogue_activity_filter(),
                     )
                 )
-                cutoff = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
-                    days=ACTIVITY_HISTORY_DAYS, seconds=SESSION_IDLE_TIMEOUT
-                )
+                start, _ = _activity_window(mas_config.to_player_time(datetime.now()))
+                cutoff = local_time((start - timedelta(seconds=SESSION_IDLE_TIMEOUT)).isoformat())
                 dialogue_times = sorted(
                     {
                         (local_time(stamp), kind)
@@ -439,9 +447,8 @@ class MemoryManager:
             self.snapshot = snapshot
             if kind in DIALOGUE_KINDS and spoken:
                 self.last_dialogue_at = max(self.last_dialogue_at, now) if self.last_dialogue_at else now
-                cutoff = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
-                    days=ACTIVITY_HISTORY_DAYS, seconds=SESSION_IDLE_TIMEOUT
-                )
+                start, _ = _activity_window(mas_config.to_player_time(datetime.now()))
+                cutoff = local_time((start - timedelta(seconds=SESSION_IDLE_TIMEOUT)).isoformat())
                 self._dialogue_times = [(stamp, role) for stamp, role in self._dialogue_times if stamp >= cutoff]
                 if now >= cutoff:
                     entry = (now, kind)

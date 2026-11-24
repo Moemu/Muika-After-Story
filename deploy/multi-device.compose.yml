@@ -1,5 +1,6 @@
 name: muika
 # 三个服务共用同一镜像；OneBot 之外的个人适配器通过 BOT_EXTRA_DEPENDENCIES 构建参数注入
+# 在共享 .env 中设置 PLAYER_TIMEZONE=Asia/Shanghai，可让 Core 按 PC 时区对话、问候和提醒。
 services:
   gateway:
     build:

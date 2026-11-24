@@ -35,7 +35,10 @@ def _stamp_user_turn(turn: "SessionTurn") -> "SessionTurn":
     避免每次渲染产生新的 ``datetime.now()`` 而破坏前缀缓存。
     """
     if turn.role == "user" and turn.content:
-        turn.content = f"[{turn.timestamp:%Y-%m-%d %H:%M:%S}] {turn.content}"
+        # Config imports the LLM package to load ModelConfig.
+        from muika.config import mas_config
+
+        turn.content = f"[{mas_config.to_player_time(turn.timestamp):%Y-%m-%d %H:%M:%S}] {turn.content}"
     return turn
 
 

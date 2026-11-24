@@ -9,7 +9,9 @@ from muika.plugin.func_call import on_function_call
 class PlanFutureEventParams(BaseModel):
     event: str = Field(..., description="Reminder or event for Muika to act on.")
     trigger_in_seconds: float | None = Field(None, description="Non-negative delay; excludes trigger_at.")
-    trigger_at: str | None = Field(None, description="ISO datetime; local time if no timezone. Excludes delay.")
+    trigger_at: str | None = Field(
+        None, description="ISO datetime in the player's timezone if no offset. Excludes delay."
+    )
     repeat_interval_seconds: float | None = Field(
         None, description="Positive repeat interval; omit for one occurrence."
     )

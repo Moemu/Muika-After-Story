@@ -10,6 +10,7 @@ from uuid import uuid4
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from muika.config import mas_config
 from muika.database.db import get_session
 from muika.database.orm_models import ExperienceORM, SyncStateORM
 
@@ -29,7 +30,8 @@ class Reminder(BaseModel):
     def trigger(self, when: float) -> ScheduledTriggerPayload:
         """为每次触发生成稳定来源，重复提醒的不同触发使用不同来源。"""
         source = "ipc:" + json.dumps(["#reminders", f"{self.id}:{when}"], separators=(",", ":"))
-        return ScheduledTriggerPayload(datetime.fromtimestamp(when).isoformat(), self.what, source)
+        scheduled_time = mas_config.to_player_time(datetime.fromtimestamp(when))
+        return ScheduledTriggerPayload(scheduled_time.isoformat(), self.what, source)
 
 
 class Scheduler:
@@ -118,7 +120,7 @@ class Scheduler:
 
         :param event: 交给 Muika 处理的提醒内容。
         :param trigger_in_seconds: 首次触发前的非负秒数。
-        :param trigger_at: 首次触发的 ISO 时间，无时区时使用本地时间。
+        :param trigger_at: 首次触发的 ISO 时间，无时区时使用玩家时区。
         :param repeat_interval_seconds: 重复间隔，空值表示单次提醒。
         :raises ValueError: 内容或时间参数无效。
         :raises RuntimeError: 调度器已关闭。
@@ -134,6 +136,8 @@ class Scheduler:
                 raise ValueError("Repeat interval must be finite and positive.")
         if trigger_at is not None:
             target = datetime.fromisoformat(trigger_at.replace("Z", "+00:00"))
+            if target.tzinfo is None:
+                target = target.replace(tzinfo=mas_config.player_timezone)
             delay = max(0.0, target.timestamp() - datetime.now().timestamp())
             when = trigger_at
         else:

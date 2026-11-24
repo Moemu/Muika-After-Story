@@ -7,6 +7,7 @@ from collections import deque
 from datetime import datetime, timedelta
 from typing import Optional
 
+from muika.config import mas_config
 from muika.database.crud import TopicHistoryCRUD
 from muika.database.db import get_session
 from muika.utils.logger import logger
@@ -98,7 +99,8 @@ class TopicManager:
         if state.active_topic is not None:
             return None
         moment = now or datetime.now()
-        today = moment.date()
+        player_moment = mas_config.to_player_time(moment)
+        today = player_moment.date()
 
         for rule, day in due_occasions(self._occasion_rules, today):
             dedupe_key = f"occasion:{rule.id}:{day.isoformat()}"
@@ -113,7 +115,7 @@ class TopicManager:
                     dedupe_key=dedupe_key,
                 )
 
-        greeting = self._greeting_topic(moment)
+        greeting = self._greeting_topic(player_moment)
         if greeting is not None and await self._topic_available(greeting.dedupe_key, TopicKind.GREETING, moment):
             return greeting
 

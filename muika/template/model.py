@@ -5,6 +5,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from muika.config import mas_config
 from muika.core.state import MuikaState
 from muika.utils.utils import get_version
 
@@ -38,7 +39,7 @@ class PromptTemplatesData(BaseModel):
     focus_desc: Optional[str] = None
     boredom_desc: Optional[str] = None
 
-    current_time: str = Field(default_factory=lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    current_time: str = Field(default_factory=lambda: f"{mas_config.to_player_time(datetime.now()):%Y-%m-%d %H:%M:%S}")
     time_tone_hint: Optional[str] = None
     absence_bucket: Optional[str] = None
     last_user_message_time: Optional[str] = None
