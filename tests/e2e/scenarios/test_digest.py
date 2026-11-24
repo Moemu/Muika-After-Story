@@ -15,7 +15,7 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from muika.core.actions.tools.rss._schema import RSSSource
+from muika.sources.rss import RSSSource
 from tests.e2e.harness import ScriptedTurn
 
 pytestmark = pytest.mark.e2e

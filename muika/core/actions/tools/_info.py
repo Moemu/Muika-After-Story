@@ -6,9 +6,8 @@ from pydantic import BaseModel, Field
 
 from muika.core.state import MuikaState
 from muika.plugin.func_call import on_function_call
+from muika.sources.web import extract_web_content
 from muika.utils.logger import logger
-
-from .rss import extract_web_content
 
 _CURIOSITY_GAIN = 0.15
 """成功读取网页后的好奇心增益；由时间衰减与话题管线消费。"""

@@ -12,15 +12,10 @@ from muika.database.db import get_session
 from muika.llm import ModelRequest, load_model
 from muika.llm.context import strip_json_fence
 from muika.llm.loader import refresh_model
+from muika.sources.rss import RSS_SOURCES, ParsedResult, parse_rss_feed
+from muika.sources.web import extract_web_content, fetch_web_content
 from muika.utils.logger import logger
 
-from .actions.tools.rss._parser import (
-    ParsedResult,
-    extract_web_content,
-    fetch_web_content,
-    parse_rss_feed,
-)
-from .actions.tools.rss._source import RSS_SOURCES
 from .constants import DIGEST_CACHE_TTL_DAYS, DIGEST_MIN_SCORE
 from .topics import EventTopic, TopicManager, TopicSource
 
