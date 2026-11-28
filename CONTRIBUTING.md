@@ -70,26 +70,17 @@ Muika-After-Story 并不鼓励用户完全使用 Agent 进行任何功能开发�
 - 导入放在文件顶部；仅在解决实际循环导入问题时使用局部导入。
 - 数据库迁移通过 Alembic 生成，并人工检查升级和回退逻辑。
 
-## 分支与发布
-
-- `main` 是版本发布基线，只接受来自 `dev` 的 Pull Request。合入 `main` 的提交必须由该 PR 带入，PR 标题格式为 `Ver a.b.c: Title`
-- `dev` 是活跃开发基线（本地开发基线）。小型功能与修复可以直接提交到 `dev`
-- 可能的大型更新（例如用户明确指定的 `Ver a.b.c` 开发计划或目标）应基于 `dev` 新建特性分支，完成后创建 Pull Request，合并目标为 `dev`
-- 不要在 `main` 上直接提交；发布时由维护者把 `dev` 的变更通过 PR 合入 `main`，再打对应版本标签
-
 ## Commit 规范
 
 Muika-After-Story 始终使用 [gitmoji](https://gitmoji.dev/) 作为主 commit 规范
 
+> ✨ 添加新功能
 > 📝 更新 Commit 规范
+> 🎀 更新人格模板
 
-当然，我们也欢迎 [Angular 规范](https://github.com/angular/angular/blob/main/contributing-docs/commit-message-guidelines.md)
+当 Git 历史与本文档冲突时，请以本文档为准。确保每一个 Commit 只代表**一个**意图，并清晰地描述其目的。
 
-> docs: 更新 Commit 规范
-
-无论使用何种 Commit 规范，请确保每一个 Commit 只代表**一个**意图，并清晰地描述其目的。
-
-包含诸如 `fixed`、`update`、`change` 等无法清晰表达修改意图的 commit 信息的合并请求将被拒绝。
+仅撰写 `fixed`、`update`、`change` 等无法清晰表达修改意图的 commit 信息的合并请求将被拒绝。
 
 ## Pull Request
 
