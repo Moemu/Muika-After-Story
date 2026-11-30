@@ -49,9 +49,9 @@ class ModelConfig(BaseModel):
     """自定义 API 地址"""
 
     extra_body: Optional[dict] = None
-    """OpenAI 的 extra_body"""
+    """OpenAI 和 Anthropic 的额外请求体参数"""
     enable_thinking: Optional[bool] = None
-    """Dashscope 的 enable_thinking"""
+    """DashScope 和 Anthropic 的思考模式开关"""
     incremental_output: bool = stream
     """Dashscope 的 incremental_output，默认为 stream 的值"""
 

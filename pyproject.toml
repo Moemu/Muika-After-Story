@@ -37,6 +37,7 @@ authors = [
 
 [project.optional-dependencies]
 standard = [
+    "anthropic>=2.14.0",
     "dashscope>=1.26.7",
     "google-genai>=1.8.0",
     "ollama>=0.4.7",
