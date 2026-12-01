@@ -16,6 +16,7 @@ from pathlib import Path
 import aiohttp
 
 from muika.config import mas_config
+from muika.plugin.loader import get_plugins
 from muika.plugin.manager import PluginManager
 from muika.utils.logger import logger
 
@@ -27,6 +28,7 @@ from .catalog import (
     download,
     download_archive,
     find_plugin_entry,
+    legacy_module_stem,
     module_stem,
     parse_index,
     project_id,
@@ -79,8 +81,10 @@ def read_installations() -> dict[str, Installation]:
         raise MarketError("The local installation records could not be read.") from exc
 
     for key, record in records.items():
-        stem = module_stem(key)
-        if record.filename not in {stem, f"{stem}.py"}:
+        if not isinstance(record.filename, str) or record.filename.removesuffix(".py") not in {
+            module_stem(key),
+            legacy_module_stem(key),
+        }:
             raise MarketError(f"Invalid installation path for {key}.")
 
     return records
@@ -232,23 +236,31 @@ def _check_install_path(root: Path, stem: str, previous: Installation | None) ->
             raise MarketError(f"Install path is already occupied: {path}")
 
 
-def _check_manual_conflict(root: Path, repository: str, previous: Installation | None) -> None:
-    """拒绝与按仓库名手动安装的插件并存，避免同一插件被加载两次。"""
+def _check_manual_conflict(root: Path, namespace: str, repository: str, previous: Installation | None) -> None:
+    """检查磁盘上的手动安装，以及仍注册在内存中的旧模块。"""
     repo_name = repository.split("/", 1)[1]
     manual_names = {repo_name, repo_name.replace("-", "_")}
     manual_names |= {f"{name}.py" for name in manual_names}
-    if not root.is_dir():
-        return
 
-    for child in root.iterdir():
-        if child.name.lower() not in manual_names:
+    if root.is_dir():
+        for child in root.iterdir():
+            if child.name.lower() not in manual_names:
+                continue
+            if previous is not None and previous.filename == child.name:
+                continue
+            raise MarketError(
+                f"A manually installed plugin already occupies {child.name!r}. "
+                "Remove it before installing this entry from the index."
+            )
+
+    prefix = f"{namespace}."
+    managed = previous.filename.removesuffix(".py") if previous else None
+    for module in get_plugins():
+        if not module.startswith(prefix):
             continue
-        if previous is not None and previous.filename == child.name:
-            continue
-        raise MarketError(
-            f"A manually installed plugin already occupies {child.name!r}. "
-            "Remove it before installing this entry from the index."
-        )
+        top_level = module.removeprefix(prefix).partition(".")[0]
+        if top_level.lower() in manual_names and top_level != managed:
+            raise MarketError(f"A manually installed plugin is still loaded: {module}.\n.plugins unload {module}")
 
 
 async def install(item_id: str, manager: PluginManager, *, update: bool = False) -> str:
@@ -261,7 +273,7 @@ async def install(item_id: str, manager: PluginManager, *, update: bool = False)
             raise MarketError(f"Plugin is not installed: {key}")
 
         root, namespace = _plugins_root()
-        stem = module_stem(key)
+        stem = previous.filename.removesuffix(".py") if previous else module_stem(key)
         module = f"{namespace}.{stem}"
         _check_install_path(root, stem, previous)
 
@@ -274,7 +286,7 @@ async def install(item_id: str, manager: PluginManager, *, update: bool = False)
                 raise MarketError(f"{key} is a persona template. Follow the repository instructions instead.")
             if entry.withdrawn:
                 raise MarketError(f"Plugin has been withdrawn: {entry.withdrawn}")
-            _check_manual_conflict(root, entry.repository, previous)
+            _check_manual_conflict(root, namespace, entry.repository, previous)
 
             if previous and not update:
                 if entry.repository != previous.repository:
@@ -307,7 +319,7 @@ async def install(item_id: str, manager: PluginManager, *, update: bool = False)
             path.rename(candidate)
             await probe_candidate(module, candidate, work)
             _check_install_path(root, stem, previous)
-            _check_manual_conflict(root, entry.repository, previous)
+            _check_manual_conflict(root, namespace, entry.repository, previous)
 
             record = Installation(
                 entry.repository,
@@ -333,7 +345,7 @@ async def remove(item_id: str, manager: PluginManager) -> str:
 
         root, namespace = _plugins_root()
         target = root / installation.filename
-        module = f"{namespace}.{module_stem(key)}"
+        module = f"{namespace}.{installation.filename.removesuffix('.py')}"
         root.mkdir(parents=True, exist_ok=True)
         manager.suppress_watcher(module)
         was_loaded = module in manager.list_loaded()
@@ -369,7 +381,7 @@ def list_installed(manager: PluginManager) -> list[str]:
 
     def render(key: str, record: Installation) -> str:
         """显示一项安装记录及其文件、加载和下架状态。"""
-        module = f"{namespace}.{module_stem(key)}"
+        module = f"{namespace}.{record.filename.removesuffix('.py')}"
         state = "已加载" if module in loaded else "未加载"
         if not (root / record.filename).exists():
             state = "插件文件缺失"

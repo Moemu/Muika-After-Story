@@ -39,7 +39,15 @@ def project_id(value: str) -> str:
 
 
 def module_stem(item_id: str) -> str:
-    """从完整 ID 生成可逆且适用于 Python 的本地模块名。"""
+    """生成保留仓库连字符、兼容现有加载器的本地名称。"""
+    owner, repo = project_id(item_id).split("/")
+    # Dots split module paths. Reserve the escape sequences used by older installs.
+    repo = re.sub(r"_(?=[dhu])", "%5f", repo).replace(".", "%2e")
+    return f"{owner}__{repo}"
+
+
+def legacy_module_stem(item_id: str) -> str:
+    """验证旧版安装记录中的目录或文件名。"""
     owner, repo = project_id(item_id).split("/")
     escaped = str.maketrans({"_": "_u", "-": "_h", ".": "_d"})
     prefix = owner.translate(escaped)
