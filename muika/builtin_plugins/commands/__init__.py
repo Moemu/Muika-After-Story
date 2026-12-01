@@ -9,6 +9,7 @@ from . import (  # noqa: F401
     model,
     nodes,
     patch,
+    plugin,
     plugins,
     reflect,
     restart,
