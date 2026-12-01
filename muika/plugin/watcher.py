@@ -16,6 +16,7 @@ from watchdog.observers import Observer
 from watchdog.observers.api import BaseObserver
 
 from muika.config import mas_config
+from muika.plugin.loader import get_plugins
 from muika.plugin.utils import path_to_module_name
 from muika.utils.logger import logger
 
@@ -67,7 +68,7 @@ class PluginFileHandler(FileSystemEventHandler):
         if not is_delete and src.is_dir():
             return
 
-        package_name = self._derive_package_name(src)
+        package_name = self._derive_package_name(src, is_delete=is_delete)
         if package_name is None or self._manager.is_watcher_suppressed(package_name):
             return
 
@@ -98,7 +99,7 @@ class PluginFileHandler(FileSystemEventHandler):
     on_deleted = _on_any_event
     on_moved = _on_any_event
 
-    def _derive_package_name(self, src: Path) -> Optional[str]:
+    def _derive_package_name(self, src: Path, *, is_delete: bool) -> Optional[str]:
         """由事件路径推导插件 package_name。
 
         规则与 :func:`load_plugins` 一致：
@@ -116,19 +117,28 @@ class PluginFileHandler(FileSystemEventHandler):
         if len(parts) == 1 and top.suffix == ".py" and top.name != "__init__.py":
             return path_to_module_name(top.with_suffix(""), self._base_path)
 
+        subdir = top / top.name.lower().replace("-", "_")
         if not top.exists():
-            return path_to_module_name(top, self._base_path)
+            if not is_delete:
+                return None
+            # The deleted repository no longer shows which layout was loaded.
+            loaded = get_plugins()
+            for directory in (top, subdir):
+                name = path_to_module_name(directory, self._base_path)
+                if name in loaded:
+                    return name
+            return None
+
         if not top.is_dir():
             return None
         init = top / "__init__.py"
-        if init.exists():
+        if init.exists() or src == init:
             return path_to_module_name(top, self._base_path)
-        if src == init:
-            return path_to_module_name(top, self._base_path)
-        subdir_name = top.name.lower().replace("-", "_")
-        subdir = top / subdir_name
-        if subdir.is_dir() and src.is_relative_to(subdir):
-            return path_to_module_name(subdir, self._base_path)
+
+        if src.is_relative_to(subdir):
+            name = path_to_module_name(subdir, self._base_path)
+            if subdir.is_dir() or (is_delete and name in get_plugins()):
+                return name
         return None
 
     def _dispatch_sync(self, package_name: str, is_delete: bool) -> None:

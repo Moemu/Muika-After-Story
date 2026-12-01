@@ -493,6 +493,54 @@ def test_watcher_unloads_deleted_file_plugin(tmp_path: Path):
     manager.unload.assert_called_once_with("plugins.gone", origin="runtime")
 
 
+@pytest.mark.parametrize("remove_repository", [True, False], ids=["repository", "package"])
+def test_watcher_unloads_nested_plugin_after_directory_removal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remove_repository: bool
+) -> None:
+    """删除仓库或入口目录后，监听器会卸载插件并清理其命令。"""
+    from watchdog.events import DirDeletedEvent
+
+    from muika.plugin.watcher import PluginFileHandler
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    plugins_dir = tmp_path / "watched_plugins"
+    repository = plugins_dir / "Example-Plugin"
+    package = repository / "example_plugin"
+    package.mkdir(parents=True)
+    entry = package / "__init__.py"
+    entry.write_text(
+        """from arclet.alconna import Alconna
+from muika.plugin.command import on_alconna
+
+on_alconna(Alconna("watcher_demo"))
+""",
+        encoding="utf-8",
+    )
+
+    (plugin,) = loader_mod.load_plugins(plugins_dir, base_path=tmp_path)
+    name = plugin.package_name
+    try:
+        assert any(command.plugin_package == name for command in get_commands())
+        entry.unlink()
+        package.rmdir()
+        deleted = package
+        if remove_repository:
+            repository.rmdir()
+            deleted = repository
+
+        handler = PluginFileHandler(PluginManager(), plugins_dir, tmp_path)
+        handler.dispatch(DirDeletedEvent(str(deleted)))
+
+        assert name not in get_plugins()
+        assert all(command.plugin_package != name for command in get_commands())
+    finally:
+        if name in get_plugins():
+            unload_plugin(name)
+        sys.modules.pop("watched_plugins.Example-Plugin", None)
+        sys.modules.pop("watched_plugins", None)
+
+
 def test_watcher_debounces_each_plugin_independently(tmp_path: Path):
     from muika.plugin.watcher import PluginFileHandler
 
