@@ -90,7 +90,7 @@ def load_plugin(module_name: str) -> Plugin:
 
         return plugin
 
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         logger.error(f"加载插件 '{module_name}' 失败: {e}")
         _declared_plugins.discard(module_name)
         _plugins.pop(module_name, None)
