@@ -165,6 +165,10 @@ async def test_dream_coverage_and_reading_prefer_best_synced_copy(database):
     assert [(diary.source, diary.content) for diary in diaries] == [
         (f"server-node:dream:{day.isoformat()}", "synced copy")
     ]
+    local_id = await database.scalar(select(DiaryORM.id).where(DiaryORM.source == f"dream:{day.isoformat()}"))
+    assert await memory.visible_diary(local_id, day) is None
+    assert await memory.visible_diary(synced.id, day - timedelta(days=1)) is None
+    assert await memory.visible_diary(synced.id, day) == diaries[0]
     matches = await memory.search(MemoryQuery(terms=["copy"]))
     assert [hit.ref for hit in matches] == [f"diary:{synced.id}"]
 

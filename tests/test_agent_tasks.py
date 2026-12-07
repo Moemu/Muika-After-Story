@@ -480,7 +480,10 @@ async def test_review_resume_delivers_each_approval_request(factory, delivered):
         )
     )
     task.pending_review_id = review_id
-    await manager.record_review_decision(task.id, review_id)
+    assert await manager.record_review_decision(task.id, review_id)
+    message_count = len(task.messages)
+    assert await manager.record_review_decision(task.id, review_id)
+    assert len(task.messages) == message_count
     assert task.revision == revision
     await manager._run_task(task)
     assert not manager.is_current_event(first)
@@ -492,6 +495,7 @@ async def test_review_resume_delivers_each_approval_request(factory, delivered):
     assert manager.events.empty()
     restored = factory([])
     await restored.initialize()
+    assert await restored.record_review_decision(task.id, review_id)
     assert restored.events.empty()
 
 
