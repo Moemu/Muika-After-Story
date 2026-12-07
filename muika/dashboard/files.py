@@ -20,7 +20,9 @@ def resolve_attachment(root: Path, original: Path) -> Path:
     return file
 
 
-def attachment_file_response(root: Path, original: Path, record_id: str, attachment_index: str, mime: str | None) -> web.FileResponse:
+def attachment_file_response(
+    root: Path, original: Path, record_id: str, attachment_index: str, mime: str | None
+) -> web.FileResponse:
     path = resolve_attachment(root, original)
     extension = (guess_extension(mime) or "") if mime else ""
     if not re.fullmatch(r"\.[a-zA-Z0-9]{1,10}", extension):

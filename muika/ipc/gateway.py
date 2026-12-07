@@ -18,7 +18,14 @@ from pydantic import JsonValue, TypeAdapter
 from muika.config import mas_config
 from muika.core.events import ScheduledTriggerPayload
 from muika.dashboard.connections import NodeView, Topology
-from muika.dashboard.contract import ApiError, AttachmentPermit, Context, Operation, Payload, Result
+from muika.dashboard.contract import (
+    ApiError,
+    AttachmentPermit,
+    Context,
+    Operation,
+    Payload,
+    Result,
+)
 from muika.dashboard.files import attachment_file_response
 from muika.dashboard.peer import PEER_PATH, GatewayDashboardPeers
 from muika.dashboard.service import DashboardService, start_dashboard_http
@@ -120,7 +127,7 @@ class Gateway:
         result = await self.dashboard_peers.forward(op, args, body, ctx, target)
         if not op.binary:
             return result
-        ctx.verify()
+        ctx.ensure_instance_unchanged()
         permit = AttachmentPermit.model_validate(result.data)
         root = self.directory / "attachments"
         return Result(attachment_file_response(root, root / permit.sha, args["recordId"], args["index"], permit.mime))

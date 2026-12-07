@@ -138,6 +138,7 @@ def prepare_panel(tmp_path: Path) -> tuple[str, Path, str]:
     shutil.copytree(webui / "node_modules/zod", panel_dir / "node_modules/zod")
     (panel_dir / "dist").mkdir()
     (panel_dir / "dist/index.html").write_text("<title>Dashboard integration test</title>", encoding="utf-8")
+    assert node is not None
     password = "DashboardTest123!"
     salt = bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=160 * 1024**2, dklen=64)

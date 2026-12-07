@@ -4,7 +4,15 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from .contract import ApiError, Context, Empty, Operations, Result, declare_operation, timestamp
+from .contract import (
+    ApiError,
+    Context,
+    Empty,
+    Operations,
+    Result,
+    declare_operation,
+    timestamp,
+)
 
 routes = Operations()
 

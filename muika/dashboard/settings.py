@@ -13,10 +13,19 @@ from zoneinfo import ZoneInfoNotFoundError
 
 from dotenv import dotenv_values
 from dotenv.parser import parse_stream
-from muika.config import atomic_write_text
 from pydantic import BaseModel, JsonValue
 
-from .contract import ApiError, Context, Empty, Input, Operations, Result, declare_operation
+from muika.config import atomic_write_text
+
+from .contract import (
+    ApiError,
+    Context,
+    Empty,
+    Input,
+    Operations,
+    Result,
+    declare_operation,
+)
 
 routes = Operations()
 _ALIASES = {

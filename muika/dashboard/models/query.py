@@ -8,7 +8,6 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 import yaml
-from pydantic import ValidationError
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 from ruamel.yaml.error import YAMLError
@@ -17,7 +16,14 @@ from muika.config import atomic_write_text
 from muika.llm._config import ModelConfig
 
 from ..contract import ApiError, Context
-from .views import ModelFields, ModelPatch, ModelReference, ModelSelection, ModelView, ReferenceKind
+from .views import (
+    ModelFields,
+    ModelPatch,
+    ModelReference,
+    ModelSelection,
+    ModelView,
+    ReferenceKind,
+)
 
 _PRIVATE_FIELDS = {"api_key", "default", "extra_body", "incremental_output", "modalities", "audio"}
 

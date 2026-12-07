@@ -4,17 +4,22 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from jinja2 import Environment, FileSystemLoader, TemplateNotFound, TemplateSyntaxError
 from jinja2.loaders import split_template_path
+from pydantic import JsonValue
 
 from muika.config import atomic_write_text
 from muika.template.loader import SEARCH_PATH
 
 from ..contract import JSON_LIMIT, ApiError
-from .views import TemplateDataField, TemplateDataSchema
-from .views import PersonaTemplate, TemplateCatalog, TemplateSource
+from .views import (
+    TemplateCatalog,
+    TemplateDataField,
+    TemplateDataSchema,
+    TemplateSource,
+)
 
 if TYPE_CHECKING:
     from ..core import CoreDashboard
@@ -117,7 +122,6 @@ def delete_user_template(core: CoreDashboard, name: str) -> None:
     path.unlink()
 
 
-
 def _nested_value(value: object, path: str) -> object:
     current = value
     for part in path.split("."):
@@ -162,7 +166,11 @@ def template_data_schema() -> TemplateDataSchema:
         ("state.mood", "string", "由孤独感和无聊感派生的情绪：calm、bored、lonely。"),
         ("state.last_interaction", "string", "最近一次交流时间（ISO 8601）。"),
         ("state.last_proactive_at", "string | null", "最近一次主动发言时间。"),
-        ("state.active_topic", "object | null", "当前活跃话题；含 topic_id、topic_seed、topic_type、started_at、user_engaged。"),
+        (
+            "state.active_topic",
+            "object | null",
+            "当前活跃话题；含 topic_id、topic_seed、topic_type、started_at、user_engaged。",
+        ),
     ]
     defaults = {
         "is_chat": False,
@@ -181,7 +189,7 @@ def template_data_schema() -> TemplateDataSchema:
             TemplateDataField(
                 path=path,
                 type=type_name,
-                default=value,
+                default=cast(JsonValue, value),
                 description=description,
                 readonly=path in ("state.mood", "state.last_interaction"),
             )

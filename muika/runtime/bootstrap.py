@@ -52,14 +52,14 @@ from muika.ipc.protocol import (
     ActionResponse,
     BotToCoreEvent,
     BotToCoreMessage,
-    CommandEvent as IpcCommandEvent,
     CommandResult,
     ErrorMessage,
     SendMessage,
-    SessionBootstrapEvent as IpcSessionBootstrapEvent,
-    SessionEndEvent as IpcSessionEndEvent,
-    UserMessageEvent as IpcUserMessageEvent,
 )
+from muika.ipc.protocol import CommandEvent as IpcCommandEvent
+from muika.ipc.protocol import SessionBootstrapEvent as IpcSessionBootstrapEvent
+from muika.ipc.protocol import SessionEndEvent as IpcSessionEndEvent
+from muika.ipc.protocol import UserMessageEvent as IpcUserMessageEvent
 from muika.ipc.server import DEFAULT_HOST, DEFAULT_PORT, CoreWsServer
 from muika.models import AdapterInfo, Message, Resource
 from muika.plugin import CommandDispatcher, load_plugins
@@ -75,10 +75,10 @@ from .supervisor import (
     RESTART_EXIT_CODE,
     RestartRecord,
     lifecycle_directory,
-    main as supervisor_main,
     watch_parent,
     write_json,
 )
+from .supervisor import main as supervisor_main
 
 MCP_CONFIG_PATH = Path("./configs/mcp.json")
 BUILTIN_PLUGINS_PATH = Path("muika/builtin_plugins")

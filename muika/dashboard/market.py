@@ -21,8 +21,8 @@ from .contract import (
     Input,
     Operations,
     Result,
-    json_bytes,
     declare_operation,
+    json_bytes,
 )
 
 if TYPE_CHECKING:
@@ -286,7 +286,9 @@ async def market_catalog(ctx: Context, _params: Empty, _body: Empty) -> Result[M
     idempotent=True,
 )
 async def market_refresh(ctx: Context, _params: Empty, _body: Empty) -> Result[MarketOperation]:
-    return accepted_operation(ctx.require_core().market.submit(ctx.headers.get("Idempotency-Key"), "refresh", None, ctx))
+    return accepted_operation(
+        ctx.require_core().market.submit(ctx.headers.get("Idempotency-Key"), "refresh", None, ctx)
+    )
 
 
 @declare_operation(
@@ -301,7 +303,9 @@ async def market_refresh(ctx: Context, _params: Empty, _body: Empty) -> Result[M
     idempotent=True,
 )
 async def market_submit(ctx: Context, _params: Empty, body: MarketOperationRequest) -> Result[MarketOperation]:
-    return accepted_operation(ctx.require_core().market.submit(ctx.headers.get("Idempotency-Key"), body.action, body.id, ctx))
+    return accepted_operation(
+        ctx.require_core().market.submit(ctx.headers.get("Idempotency-Key"), body.action, body.id, ctx)
+    )
 
 
 @declare_operation(

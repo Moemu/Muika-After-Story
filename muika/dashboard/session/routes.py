@@ -9,7 +9,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from ..contract import ApiError, Context, Empty, Result, declare_operation, Operations
+from ..contract import ApiError, Context, Empty, Operations, Result, declare_operation
 from ..files import attachment_file_response, resolve_attachment
 from .query import find_session_attachment, read_session_page
 from .views import AttachmentPermit, AttachmentQuery, SessionPage, SessionQuery

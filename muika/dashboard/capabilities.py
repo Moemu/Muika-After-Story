@@ -8,9 +8,7 @@ from .contract import Context, Empty, Operations, Result, declare_operation
 from .settings import SettingsValues, managed
 
 routes = Operations()
-DisabledReason = Literal[
-    "env_managed", "unsupported", "builtin_protected", "review_expired", "already_decided"
-]
+DisabledReason = Literal["env_managed", "unsupported", "builtin_protected", "review_expired", "already_decided"]
 
 
 class Capability(BaseModel):
@@ -39,11 +37,7 @@ async def capabilities_get(ctx: Context, _params: Empty, _body: Empty) -> Result
     }
     from .registry import dashboard_operations
 
-    operations = {
-        op.id: Capability(available=True)
-        for op in dashboard_operations().entries.values()
-        if op.write
-    }
+    operations = {op.id: Capability(available=True) for op in dashboard_operations().entries.values() if op.write}
     return Result(
         CapabilitiesView(
             coreInstance=ctx.instance,

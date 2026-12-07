@@ -243,7 +243,9 @@ async def extensions_config(ctx: Context, params: ExtensionId, _body: Empty) -> 
     ExtensionConfigUpdate,
     ExtensionView,
 )
-async def extensions_update_config(ctx: Context, params: ExtensionId, body: ExtensionConfigUpdate) -> Result[ExtensionView]:
+async def extensions_update_config(
+    ctx: Context, params: ExtensionId, body: ExtensionConfigUpdate
+) -> Result[ExtensionView]:
     """使用插件原有配置类校验修改，在 Core 重启时生效。"""
     model = _plugin_settings_model(params.id, ctx)
     fields = _plugin_config_fields(model)
@@ -276,7 +278,9 @@ async def extensions_update_config(ctx: Context, params: ExtensionId, body: Exte
     ExtensionEnabledUpdate,
     ExtensionView,
 )
-async def extensions_set_enabled(ctx: Context, params: ExtensionId, body: ExtensionEnabledUpdate) -> Result[ExtensionView]:
+async def extensions_set_enabled(
+    ctx: Context, params: ExtensionId, body: ExtensionEnabledUpdate
+) -> Result[ExtensionView]:
     from muika.plugin.exceptions import PluginLoadError
     from muika.plugin.manager import get_plugin_manager
 

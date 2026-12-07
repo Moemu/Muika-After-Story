@@ -18,10 +18,10 @@ from .query import (
 from .views import (
     TemplateCatalog,
     TemplateDataSchema,
+    TemplateSlot,
     TemplateSource,
     TemplateSourceQuery,
     TemplateWrite,
-    TemplateSlot,
 )
 
 routes = Operations()
@@ -61,7 +61,9 @@ async def templates_update(ctx: Context, _params: Empty, body: TemplateWrite) ->
     return Result(await asyncio.to_thread(write_user_template, body.name, body.source, create=False))
 
 
-@declare_operation(routes, "templates.delete", "DELETE", "/templates/{name}", TemplateSourceQuery, Empty, type(None), status=204)
+@declare_operation(
+    routes, "templates.delete", "DELETE", "/templates/{name}", TemplateSourceQuery, Empty, type(None), status=204
+)
 async def templates_delete(ctx: Context, params: TemplateSourceQuery, _body: Empty) -> Result[None]:
     """删除未被使用的用户模板。"""
     await asyncio.to_thread(delete_user_template, ctx.require_core(), params.name)

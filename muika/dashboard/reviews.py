@@ -18,8 +18,8 @@ from .contract import (
     Input,
     Operations,
     Result,
-    require_if_match_version,
     declare_operation,
+    require_if_match_version,
 )
 
 if TYPE_CHECKING:
