@@ -16,6 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
+from aiohttp import web
 from pydantic import TypeAdapter
 from sqlalchemy import func, select
 
@@ -39,6 +40,9 @@ from muika.core.self_change import (
     run_boot_self_change_check,
     setup_self_change,
 )
+from muika.dashboard.core import CoreDashboard
+from muika.dashboard.peer import connect_dashboard_peer, core_forwarder
+from muika.dashboard.service import DashboardService, start_dashboard_http
 from muika.database.crud import local_time
 from muika.database.db import close_db, get_session, init_db
 from muika.database.orm_models import ExperienceORM
@@ -48,20 +52,21 @@ from muika.ipc.protocol import (
     ActionResponse,
     BotToCoreEvent,
     BotToCoreMessage,
+    CommandEvent as IpcCommandEvent,
     CommandResult,
     ErrorMessage,
     SendMessage,
+    SessionBootstrapEvent as IpcSessionBootstrapEvent,
+    SessionEndEvent as IpcSessionEndEvent,
+    UserMessageEvent as IpcUserMessageEvent,
 )
-from muika.ipc.protocol import CommandEvent as IpcCommandEvent
-from muika.ipc.protocol import SessionBootstrapEvent as IpcSessionBootstrapEvent
-from muika.ipc.protocol import SessionEndEvent as IpcSessionEndEvent
-from muika.ipc.protocol import UserMessageEvent as IpcUserMessageEvent
 from muika.ipc.server import DEFAULT_HOST, DEFAULT_PORT, CoreWsServer
 from muika.models import AdapterInfo, Message, Resource
 from muika.plugin import CommandDispatcher, load_plugins
 from muika.plugin.manager import get_plugin_manager
 from muika.plugin.mcp import cleanup_servers, initialize_servers
 from muika.plugin.watcher import start_plugin_watcher, stop_plugin_watcher
+from muika.runtime.webui import WebuiEnv, webui_prod_enabled
 from muika.template.loader import validate_template_configuration
 from muika.utils.logger import init_logger, logger
 from muika.utils.utils import get_version
@@ -70,10 +75,10 @@ from .supervisor import (
     RESTART_EXIT_CODE,
     RestartRecord,
     lifecycle_directory,
+    main as supervisor_main,
     watch_parent,
     write_json,
 )
-from .supervisor import main as supervisor_main
 
 MCP_CONFIG_PATH = Path("./configs/mcp.json")
 BUILTIN_PLUGINS_PATH = Path("muika/builtin_plugins")
@@ -97,6 +102,9 @@ class CoreBootstrap:
         self._host = host
         self._port = port
         self.node: CoreLink | None = None
+        self._dashboard_core: CoreDashboard | None = None
+        self._dashboard_runner: web.AppRunner | None = None
+        self._dashboard_peer: asyncio.Task[None] | None = None
         self._last_role = ""
 
         self._ws_server = CoreWsServer(host=host, port=port, secret=ipc_secret)
@@ -194,6 +202,21 @@ class CoreBootstrap:
         self._register_handlers()
         self._register_adapter_callbacks()
         await self._ws_server.start()
+        dashboard_port: int | None = None
+        token = WebuiEnv.from_mapping(os.environ).ipc_token
+        if token and not mas_config.gateway_url and webui_prod_enabled(os.environ):
+            instance = WebuiEnv.from_mapping(os.environ).boot_nonce or uuid.uuid4().hex
+            dashboard = CoreDashboard(self._muika, lambda: self.node)
+            self._dashboard_core = dashboard
+            panel = DashboardService(
+                "core",
+                self._ws_server.adapter_snapshot,
+                lambda: instance,
+                core=dashboard,
+            )
+            site = await start_dashboard_http(panel, token)
+            if site:
+                self._dashboard_runner, dashboard_port = site
 
         logger.debug(
             f"Muika Core is ready -- ws://{self._host}:{self._port}/ws "
@@ -211,6 +234,7 @@ class CoreBootstrap:
                     "pid": os.getpid(),
                     "running_root": str(Path(muika.__file__).resolve().parents[1]),
                     "nonce": os.environ.get("MUIKA_BOOT_NONCE", ""),
+                    **({"dashboard_port": dashboard_port} if dashboard_port is not None else {}),
                 },
             )
             record_path = mas_config.data_dir.resolve() / "restart.json"
@@ -244,6 +268,22 @@ class CoreBootstrap:
             self.node = CoreLink(self._muika.state, self._set_role, self._from_gateway, self._advance_standby)
             self._executor.scheduler.relay_trigger = self.node.relay_reminder
             await self.node.start()
+            peer_token = WebuiEnv.from_mapping(os.environ).peer_token
+            if peer_token and webui_prod_enabled(os.environ):
+                link = self.node
+                dashboard = CoreDashboard(self._muika, lambda: link)
+                self._dashboard_core = dashboard
+                self._dashboard_peer = asyncio.create_task(
+                    connect_dashboard_peer(
+                        mas_config.gateway_url,
+                        peer_token,
+                        link.name,
+                        link.store.origin,
+                        lambda: link.ws if link.connected else None,
+                        lambda: link.epoch if link.connected and link.active else None,
+                        core_forwarder(dashboard),
+                    )
+                )
             self._muika.after_activity = self.node.store.capture_snapshot
             self._muika.state.nodes = self.node
         else:
@@ -308,6 +348,13 @@ class CoreBootstrap:
             self._restart_task.cancel()
             await asyncio.gather(self._restart_task, return_exceptions=True)
         try:
+            if self._dashboard_core is not None:
+                await self._dashboard_core.market.close()
+            if self._dashboard_runner is not None:
+                await self._dashboard_runner.cleanup()
+            if self._dashboard_peer is not None:
+                self._dashboard_peer.cancel()
+                await asyncio.gather(self._dashboard_peer, return_exceptions=True)
             if self.node is not None:
                 await self.node.close()
             await self._ws_server.stop()

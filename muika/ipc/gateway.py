@@ -4,18 +4,26 @@ import argparse
 import asyncio
 import json
 import os
+import secrets
 import signal
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import aiosqlite
 from aiohttp import WSMsgType, web
-from pydantic import TypeAdapter
+from pydantic import JsonValue, TypeAdapter
 
 from muika.config import mas_config
 from muika.core.events import ScheduledTriggerPayload
+from muika.dashboard.connections import NodeView, Topology
+from muika.dashboard.contract import ApiError, AttachmentPermit, Context, Operation, Payload, Result
+from muika.dashboard.files import attachment_file_response
+from muika.dashboard.peer import PEER_PATH, GatewayDashboardPeers
+from muika.dashboard.service import DashboardService, start_dashboard_http
 from muika.models import AdapterInfo
+from muika.runtime.webui import WebuiEnv, start_webui, stop_webui, webui_prod_enabled
 from muika.utils.logger import logger
 
 from .attachments import attachment_routes
@@ -41,7 +49,7 @@ class CoreConnection:
 class Gateway:
     """复用 Bot IPC，将在线输出与历史同步分开。"""
 
-    def __init__(self, directory: Path, host: str, port: int, secret: str) -> None:
+    def __init__(self, directory: Path, host: str, port: int, secret: str, panel_token: str = "") -> None:
         self.directory, self.secret = directory, secret
         self.bots = CoreWsServer(host, port, secret)
         self.bots.add_routes([web.get("/cores", self._connect), *attachment_routes(directory / "attachments", secret)])
@@ -55,6 +63,67 @@ class Gateway:
         self._clock: asyncio.Task[None] | None = None
         self._closing_sockets: set[asyncio.Task[bool]] = set()
         self.db: aiosqlite.Connection
+        self.dashboard_peers: GatewayDashboardPeers | None = None
+        if panel_token:
+            self.dashboard_peers = GatewayDashboardPeers(panel_token, self._dashboard_node, self._dashboard_active)
+            self.bots.add_routes([web.get(PEER_PATH, self.dashboard_peers.connect)])
+
+    def _dashboard_node(self, name: str, origin: str) -> CoreConnection | None:
+        node = self.nodes.get(name)
+        return node if node and node.origin == origin and not node.ws.closed else None
+
+    def _dashboard_active(self) -> tuple[CoreConnection, int] | None:
+        node = self.nodes.get(self.active) if self.active is not None else None
+        if node and node.ready and not node.ws.closed and time.monotonic() - node.last_seen < CORE_TIMEOUT:
+            return node, self.epoch
+        return None
+
+    def connection_snapshot(self) -> Topology:
+        """复制当前 Core 节点、活动指针与租约状态。"""
+        now, wall = time.monotonic(), time.time()
+        nodes = []
+        for node in self.nodes.values():
+            age = now - node.last_seen
+            status: Literal["active", "standby", "syncing", "stale"] = "standby"
+            if node.ws.closed or age >= CORE_TIMEOUT:
+                status = "stale"
+            elif not node.ready:
+                status = "syncing"
+            elif node.name == self.active:
+                status = "active"
+            nodes.append(
+                NodeView(
+                    name=node.name,
+                    origin=node.origin,
+                    priority=node.priority,
+                    lastSeenAt=int((wall - age) * 1000),
+                    status=status,
+                )
+            )
+        return Topology(nodes=nodes, activeNode=self.active, epoch=self.epoch)
+
+    def dashboard_instance(self) -> str | None:
+        return self.dashboard_peers.instance() if self.dashboard_peers else None
+
+    def _receipt_node(self, origin: str) -> tuple[CoreConnection, int]:
+        for node in self.nodes.values():
+            if node.origin == origin and not node.ws.closed and time.monotonic() - node.last_seen < CORE_TIMEOUT:
+                return node, self.epoch
+        raise ApiError(503, "原 Core 当前不可用，结果待核对")
+
+    async def dashboard_forward(
+        self, op: Operation, args: dict[str, str], body: JsonValue, ctx: Context
+    ) -> Result[Payload]:
+        if self.dashboard_peers is None:
+            raise ApiError(503, "Core 面板通道不可用")
+        target = self._receipt_node(args.get("nodeId", "")) if op.id == "market.operation" else None
+        result = await self.dashboard_peers.forward(op, args, body, ctx, target)
+        if not op.binary:
+            return result
+        ctx.verify()
+        permit = AttachmentPermit.model_validate(result.data)
+        root = self.directory / "attachments"
+        return Result(attachment_file_response(root, root / permit.sha, args["recordId"], args["index"], permit.mime))
 
     async def start(self) -> None:
         """恢复活动日志后开放聊天和 Core 连接。"""
@@ -170,6 +239,8 @@ class Gateway:
 
     async def stop(self) -> None:
         """关闭连接和本地日志，不依赖退出通知交接。"""
+        if self.dashboard_peers is not None:
+            await self.dashboard_peers.stop()
         if self._clock is not None:
             self._clock.cancel()
             await asyncio.gather(self._clock, return_exceptions=True)
@@ -201,7 +272,7 @@ class Gateway:
         async with self.db.execute(
             "SELECT sequence, payload FROM activity WHERE sequence > ? ORDER BY sequence LIMIT 64", (after,)
         ) as cursor:
-            rows = await cursor.fetchall()
+            rows = list(await cursor.fetchall())
         complete = len(rows) < 64
         size = 0
         for index, row in enumerate(rows):
@@ -399,6 +470,8 @@ class Gateway:
                         await self._elect()
                 finally:
                     self._connection_tasks.discard(task)
+                    if self.dashboard_peers is not None:
+                        await self.dashboard_peers.disconnect(node)
         return ws
 
     async def _consume_packets(self, packets: asyncio.Queue[str | None], node: CoreConnection) -> None:
@@ -420,7 +493,10 @@ class Gateway:
 
 
 async def run(directory: Path, host: str, port: int) -> None:
-    gateway = Gateway(directory, host, port, mas_config.ipc_secret)
+    env = _webui_env()
+    config = WebuiEnv.from_mapping(env)
+    prod = webui_prod_enabled(env)
+    gateway = Gateway(directory, host, port, mas_config.ipc_secret, (config.peer_token or "") if prod else "")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     signals: list[signal.Signals] = []
@@ -431,12 +507,39 @@ async def run(directory: Path, host: str, port: int) -> None:
         except NotImplementedError:
             pass
     await gateway.start()
+    dashboard = None
+    panel = None
     try:
+        if prod:
+            for key in ("MUIKA_WEBUI_IPC_PORT", "MUIKA_WEBUI_READY_FILE"):
+                env.pop(key, None)
+            token = config.ipc_token or secrets.token_hex(32)
+            service = DashboardService(
+                "gateway",
+                gateway.bots.adapter_snapshot,
+                gateway.dashboard_instance,
+                gateway.connection_snapshot,
+                forward=gateway.dashboard_forward,
+            )
+            dashboard = await start_dashboard_http(service, token)
+            if dashboard:
+                env.update(MUIKA_WEBUI_IPC_PORT=str(dashboard[1]), MUIKA_WEBUI_IPC_TOKEN=token)
+        panel = start_webui(Path(__file__).resolve().parents[2], env)
         await stop.wait()
     finally:
+        await asyncio.to_thread(stop_webui, panel)
+        if dashboard:
+            await dashboard[0].cleanup()
         await gateway.stop()
         for sig in signals:
             loop.remove_signal_handler(sig)
+
+
+def _webui_env() -> dict[str, str]:
+    """面板设置来自 .env，但 Gateway 进程本身不把 .env 读进环境。"""
+    from dotenv import dotenv_values
+
+    return {**{k: v for k, v in dotenv_values(".env").items() if v is not None}, **os.environ}
 
 
 def main() -> None:
