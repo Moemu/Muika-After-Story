@@ -128,7 +128,7 @@ watch(
         <time :datetime="session.startedAt ?? status.sessionStart" :title="start.toLocaleString('zh-CN')">
           {{ startFormat.format(start) }}
         </time>
-        · {{ status.turns }} 条 
+        · {{ status.turns }} 条
         · 窗口 {{ tokenCount(status.window) }} Token
       </p>
       <VBtn v-if="session.summary" variant="text" size="small" @click="showSummary = true">摘要</VBtn>

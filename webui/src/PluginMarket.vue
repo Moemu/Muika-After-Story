@@ -204,4 +204,3 @@ async function submit(refreshOnly = false) {
     </footer>
   </Modal>
 </template>
-
