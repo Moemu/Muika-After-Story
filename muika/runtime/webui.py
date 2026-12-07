@@ -69,7 +69,7 @@ def start_webui(source_root: Path, env: dict[str, str]) -> subprocess.Popen[byte
             cwd=root,
             env=child_env,
             stdin=subprocess.PIPE,
-            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0,
         )
     except OSError as error:
         logger.warning(f"[WebUI] Could not start the panel: {error}")

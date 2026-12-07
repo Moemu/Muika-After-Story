@@ -608,7 +608,7 @@ def supervise(argv: list[str]) -> int:
             if sys.platform == "win32" and not any(
                 stream is not None and stream.isatty() for stream in (sys.stdout, sys.stderr)
             ):
-                creationflags = subprocess.CREATE_NO_WINDOW
+                creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             restart: RestartRecord | None = None
             restored = False
             while True:
