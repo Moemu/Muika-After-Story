@@ -672,12 +672,7 @@ class AgentTasks:
         if result.review_id and task.pending_review_id == result.review_id:
             review = get_code_reviewer().load(result.review_id)
             if review.human and review.status in {"approved", "denied"}:
-                instruction = (
-                    f"Continue self_workspace_submit; the workspace review {review.id} is approved."
-                    if review.kind == "workspace"
-                    else ""
-                )
-                await self.record_review_decision(task.id, review.id, instruction)
+                await self.record_review_decision(task.id, review.id)
         return result
 
     async def _finish_report(self, task: TaskRecord, text: str) -> bool:
@@ -899,37 +894,36 @@ class AgentTasks:
         for task in self.tasks.values():
             await get_process_manager().stop_owner(task.id)
 
-    async def record_review_decision(self, task_id: str, review_id: str, instruction: str = "") -> None:
-        """记录玩家对当前请求的决定，批准恢复动作，拒绝通知主人格。"""
+    async def record_review_decision(self, task_id: str, review_id: str) -> bool:
+        """返回此次决定是否已记入任务检查点。"""
         await self.initialize()
         async with self._lock:
             task = self.tasks.get(task_id)
             record = get_code_reviewer().load(review_id)
+            if task is None or record.owner != task_id or not record.human:
+                return False
+            if review_id in task.applied_review_ids:
+                return True
             if (
-                task is None
-                or task.cancel_requested
-                or task.status == "cancelled"
+                task.cancel_requested
                 or task.status != "blocked"
                 or task.pending_review_id != review_id
-                or record.owner != task_id
-                or not record.human
                 or record.status not in {"approved", "denied"}
             ):
-                return
-            task.pending_review_id = None
-            task.report = None
+                return False
+            report = None
             if record.status == "approved":
-                task.messages.append(
-                    ModelMessage(
-                        role="user",
-                        content=(
-                            f"Review {review_id} was approved by the player. Retry that exact pending operation; "
-                            "changed inputs require a new review. Do not repeat completed operations. " + instruction
-                        ),
-                    )
+                instruction = (
+                    f"Continue self_workspace_submit; the workspace review {record.id} is approved."
+                    if record.kind == "workspace"
+                    else ""
                 )
-                task.status = "blocked" if task.handoff else "queued"
-                task.error = (
+                feedback = (
+                    f"Review {review_id} was approved by the player. Retry that exact pending operation; "
+                    "changed inputs require a new review. Do not repeat completed operations. " + instruction
+                )
+                status = "blocked" if task.handoff else "queued"
+                error = (
                     "Player approved the pending action; main personality retains execution ownership."
                     if task.handoff
                     else None
@@ -939,20 +933,32 @@ class AgentTasks:
                     f"The player denied action approval {review_id}. Do not execute this action. "
                     f"Work remains: {task.instruction}"
                 )
-                task.messages.append(ModelMessage(role="user", content=feedback))
-                task.status = "blocked"
-                task.error = feedback
-                task.report = AgentReport(
+                status = "blocked"
+                error = feedback
+                report = AgentReport(
                     status="blocked",
                     summary=feedback,
                     verification=[f"Player denied action approval {review_id}; the action was not started."],
                     remaining=[task.instruction],
                 )
-            task.notified_revision = 0
-            task.notified_status = ""
+            changes = {
+                "pending_review_id": None,
+                "applied_review_ids": [*task.applied_review_ids, review_id],
+                "messages": [*task.messages, ModelMessage(role="user", content=feedback)],
+                "status": status,
+                "error": error,
+                "report": report,
+                "notified_revision": 0,
+                "notified_status": "",
+            }
+            candidate = task.model_copy(update=changes)
+            # 保存失败时保留原对象的待审查状态，让同一决定可以重试。
+            await self.store.save(candidate)
+            for field, value in {**changes, "updated_at": candidate.updated_at}.items():
+                setattr(task, field, value)
             self._notifications = {key for key in self._notifications if key[0] != task.id}
-            await self._save(task)
             if record.status == "approved" and not task.handoff:
                 self._wake.set()
         if record.status == "denied":
             await self._notify(task)
+        return True

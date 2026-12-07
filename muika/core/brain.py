@@ -4,9 +4,9 @@ from typing import List, Optional, TypeVar
 
 from muika.config import get_model_config, get_model_config_manager, mas_config
 from muika.llm import ModelConfig, ModelRequest, load_model
-from muika.llm.context import ContextCompactor, public_text
+from muika.llm.context import ContextCompactor
 from muika.llm.loader import refresh_model
-from muika.llm.utils.thought_processor import general_processor
+from muika.llm.utils.thought_processor import general_processor, public_text
 from muika.models import AdapterInfo, Resource
 from muika.plugin.func_call import get_tool_list
 from muika.template import (

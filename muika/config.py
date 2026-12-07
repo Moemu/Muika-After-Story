@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Callable, List, Literal, Optional
+from typing import Callable, Literal
 from zoneinfo import ZoneInfo
 
 import yaml as yaml_
@@ -38,7 +38,7 @@ SKILLS_PATH = Path("configs/skills").resolve()
 USER_SKILL_PATHS = (Path.home() / ".agents" / "skills", Path.home() / ".claude" / "skills")
 """用户全局技能目录，仅在 load_user_skills 启用时扫描"""
 
-_model_config_manager: Optional["ModelConfigManager"] = None
+_model_config_manager: ModelConfigManager | None = None
 _model_config_lock = threading.Lock()
 
 
@@ -51,9 +51,9 @@ class MASConfig(BaseSettings):
     agent_template: str = "Muika.agent.jinja2"
     """行动半身（Agent）模板：Muika 执行 <agent>...</agent> 内联命令时的系统提示"""
 
-    agent_model: Optional[str] = Field(default=None, validation_alias=AliasChoices("agent_model", "butler_model"))
+    agent_model: str | None = Field(default=None, validation_alias=AliasChoices("agent_model", "butler_model"))
     """分身 Agent 所用模型的配置名。留空则与核心模型共享 default 配置"""
-    session_summarize_model: Optional[str] = None
+    session_summarize_model: str | None = None
     """工作上下文压缩和日记整理所用模型；留空则使用分身模型。"""
     load_user_skills: bool = False
     """是否加载用户文件夹中的技能（~/.agents/skills 与 ~/.claude/skills）"""
@@ -72,7 +72,7 @@ class MASConfig(BaseSettings):
     """IPC 通信的预共享密钥。Bot 连接 Core 时需携带此 Token。
     留空时 Core 启动会自动生成并写入 .env 文件。"""
 
-    proxy: Optional[str] = None
+    proxy: str | None = None
     """通用出站代理地址（如 ``http://127.0.0.1:7890``）。Core 的联网工具与 Bot 文件下载会经过它；
     LLM 供应商 SDK 流量不在此列，继续遵循标准 HTTP_PROXY/HTTPS_PROXY 环境变量。"""
 
@@ -81,14 +81,14 @@ class MASConfig(BaseSettings):
     mas_log_only: bool = False
     """仅输出 MAS 相关日志"""
 
-    fs_allowed_paths: List[str] = []
+    fs_allowed_paths: list[str] = []
     """文件操作白名单目录列表。空列表时文件系统工具全部禁用。
     示例: ["D:/Documents", "D:/Downloads"]"""
     action_permission: Literal["read_only", "write", "self_modify"] = "write"
     """行动权限：只读、授权目录可写、可自我修改。命令执行仍需审查。"""
     code_review_mode: Literal["auto", "manual"] = "auto"
     """代码审查方式；manual 等待玩家批准，不会直接执行。"""
-    code_review_model: Optional[str] = None
+    code_review_model: str | None = None
     """独立代码审查所用模型；留空使用 agent_model。"""
 
     data_dir: Path = Path("./data")
@@ -98,7 +98,7 @@ class MASConfig(BaseSettings):
 
     enable_plugin_hot_reload: bool = False
     """开启 plugins/ 目录热重载监听。"""
-    plugin_import_blacklist: List[str] = ["subprocess", "socket", "ctypes", "multiprocessing", "shutil"]
+    plugin_import_blacklist: list[str] = ["subprocess", "socket", "ctypes", "multiprocessing", "shutil"]
     """自写插件静态检查拒绝的顶层 import 模块名。"""
     enable_auto_reflection: bool = True
     """本地时间 05:00 后在空闲时按自然日整理日记，并补齐遗漏日期。"""
@@ -259,7 +259,7 @@ class ConfigFileHandler(FileSystemEventHandler):
         self.last_modified = time.time()
         # 防止一次修改触发多次回调
         self.cooldown = 1  # 冷却时间（秒）
-        self._pending_timer: Optional[threading.Timer] = None
+        self._pending_timer: threading.Timer | None = None
 
     def _fire_if_match(self, event) -> None:
         """当事件目标即被监听文件时，按冷却窗口触发一次回调。"""
@@ -311,20 +311,21 @@ class ModelConfigManager:
     def __init__(self) -> None:
         self.configs: dict[str, ModelConfig] = {}
         """所有模型配置"""
-        self.current_config: Optional[ModelConfig] = None
+        self.current_config: ModelConfig | None = None
         """默认模型配置（非主 MAS 使用模型）"""
-        self.observer: Optional[BaseObserver] = None
+        self.observer: BaseObserver | None = None
         """文件监视器"""
-        self._listeners: List[Callable] = []
+        self._listeners: list[Callable] = []
         """监听器列表"""
 
+        self.preferred_name: str | None = None
         self._load_configs()
         self._start_file_watcher()
 
         # Heart 内心思考强度：运行时经 set_heart_intensity 切换，仅存内存；
         # _heart_base_config 为覆写前的基准配置，用于回到默认档时恢复。
         self.heart_intensity: Literal["low", "medium", "high", "off"] = mas_config.heartbeat_intensity
-        self._heart_base_config: Optional[ModelConfig] = (
+        self._heart_base_config: ModelConfig | None = (
             self.current_config.model_copy(deep=True) if self.current_config else None
         )
         if self.heart_intensity != "medium" and HEART_INTENSITY_SAMPLING.get(self.heart_intensity):
@@ -343,15 +344,12 @@ class ModelConfigManager:
         if not configs_dict:
             raise ValueError("configs/models.yml 为空，请先至少定义一个模型配置")
 
-        self.configs = {}
-        for name, config in configs_dict.items():
-            self.configs[name] = ModelConfig(**config)
-            if config.get("default"):
-                self.current_config = self.configs[name]
-
-        if not self.current_config and self.configs:
-            # 如果没有指定默认配置，使用第一个
-            self.current_config = next(iter(self.configs.values()))
+        configs = {name: ModelConfig(**config) for name, config in configs_dict.items()}
+        default = next((name for name in reversed(configs) if configs[name].default), next(iter(configs)))
+        if self.preferred_name not in configs:
+            self.preferred_name = None
+        self.configs = configs
+        self.current_config = configs[self.preferred_name or default]
 
     def _start_file_watcher(self):
         """启动文件监视器"""
@@ -366,21 +364,18 @@ class ModelConfigManager:
     def _on_config_changed(self):
         """配置文件变化时的回调函数"""
         try:
-            # old_configs = self.configs.copy()
-            old_default = self.current_config.model_copy() if self.current_config else None
-
-            self._load_configs()
-
-            # Heart 基准随配置文件重载更新，随后叠加当前强度覆写
-            self._heart_base_config = self.current_config.model_copy(deep=True) if self.current_config else None
-            self.current_config = self._compose()
-
-            # 通知所有注册的监听器
-            for listener in self._listeners:
-                listener(self.current_config, old_default)
-
+            self.reload_configs()
         except Exception as e:
             logger.error(f"重新加载配置文件失败: {e}")
+
+    def reload_configs(self) -> None:
+        """重新读取模型配置，并通知运行中的模型。"""
+        old = self.current_config.model_copy() if self.current_config else None
+        self._load_configs()
+        self._heart_base_config = self.current_config.model_copy(deep=True) if self.current_config else None
+        self.current_config = self._compose()
+        for listener in self._listeners:
+            listener(self.current_config, old)
 
     def register_listener(self, listener: Callable):
         """
@@ -396,7 +391,7 @@ class ModelConfigManager:
         if listener in self._listeners:
             self._listeners.remove(listener)
 
-    def get_model_config(self, model_config_name: Optional[str] = None) -> ModelConfig:
+    def get_model_config(self, model_config_name: str | None = None) -> ModelConfig:
         """获取指定模型的配置"""
         if model_config_name in [None, ""]:
             if not self.current_config:
@@ -410,7 +405,7 @@ class ModelConfigManager:
             logger.warning(f"指定的模型配置 '{model_config_name}' 不存在！")
             raise ValueError(f"指定的模型配置 '{model_config_name}' 不存在！")
 
-    def _compose(self) -> Optional[ModelConfig]:
+    def _compose(self) -> ModelConfig | None:
         """
         将当前 Heart 强度的采样覆写叠加到基准配置上，返回生效配置
 
@@ -459,6 +454,7 @@ class ModelConfigManager:
 
     def change_current_config(self, config: ModelConfig):
         old_default = self.current_config.model_copy() if self.current_config else None
+        self.preferred_name = next((name for name, value in self.configs.items() if value is config), None)
         self.current_config = config
         # 切换模型后，Heart 基准更新，并保持当前强度覆写生效
         self._heart_base_config = config.model_copy(deep=True)
@@ -501,7 +497,7 @@ def get_model_config_manager() -> ModelConfigManager:
     return _model_config_manager
 
 
-def get_model_config(model_config_name: Optional[str] = None) -> ModelConfig:
+def get_model_config(model_config_name: str | None = None) -> ModelConfig:
     """
     从配置文件 `configs/models.yml` 中获取指定模型的配置对象
 
@@ -514,9 +510,17 @@ def get_model_config(model_config_name: Optional[str] = None) -> ModelConfig:
 
 
 @lru_cache(64)
-def get_name_from_config(config: Optional[ModelConfig] = None) -> str:
+def get_name_from_config(config: ModelConfig | None = None) -> str:
     model_config_manager = get_model_config_manager()
 
     config = config or get_model_config()
 
     return model_config_manager.get_name_from_config(config)
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """把配置文本写入同目录临时文件，再原子替换目标。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text, encoding="utf-8", newline="")
+    temporary.replace(path)

@@ -43,10 +43,10 @@ from muika.llm.context import (
     estimate_tokens,
     input_budget,
     over_budget,
-    public_text,
     request_tokens,
     split_text,
 )
+from muika.llm.utils.thought_processor import public_text
 from muika.models import Resource
 from muika.utils.logger import logger
 
@@ -836,9 +836,9 @@ class MemoryManager:
             )
             return [experience_from_row(row) for row in rows]
 
-    async def recent_diaries(self, before: date, limit: int = 5) -> list[Diary]:
+    async def recent_diaries(self, before: date, limit: int = 5, *, record_activity: bool = True) -> list[Diary]:
         """按日期读取最近日记；同一天的多份 dream 副本只返回覆盖最完整的一份。"""
-        async with get_session() as db:
+        async with get_session(record_activity=record_activity) as db:
             days = (
                 await db.scalars(
                     select(DiaryORM.day)
@@ -853,6 +853,16 @@ class MemoryManager:
             )
             best = _best_diary_per_day(rows)
             return [diary_from_row(best[key]) for key in days if key in best]
+
+    async def visible_diary(self, diary_id: int, before: date) -> Diary | None:
+        """读取指定日记，使用目录的日期和副本规则。"""
+        async with get_session(record_activity=False) as db:
+            row = await db.get(DiaryORM, diary_id)
+            if row is None or row.day > before.isoformat():
+                return None
+            copies = await db.scalars(select(DiaryORM).where(DiaryORM.day == row.day))
+            best = _best_diary_per_day(copies).get(row.day)
+            return diary_from_row(best) if best is not None and best.id == diary_id else None
 
     async def save_dream(self, day: date, result: DreamResult, through: int, allowed_refs: set[str]) -> bool:
         """在同一事务提交日记、事实强化、状态和素材进度。"""
