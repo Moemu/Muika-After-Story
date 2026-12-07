@@ -17,13 +17,13 @@ Functions:
 
 import importlib
 import inspect
-import os
 import sys
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Dict, Optional, Set
 
 from muika.config import mas_config
+from muika.plugin.enablement import disabled_plugins
 from muika.utils.logger import logger
 
 from .exceptions import (
@@ -46,6 +46,10 @@ _loading_plugin: ContextVar[Optional[str]] = ContextVar("_loading_plugin", defau
 """当前正在加载的插件包名；供 on_alconna / on_function_call 读取以标记所有权。"""
 
 
+def _disabled(module_name: str) -> bool:
+    return not module_name.startswith("muika.builtin_plugins") and module_name in disabled_plugins()
+
+
 def load_plugin(module_name: str) -> Plugin:
     """
     加载单个插件模块。
@@ -58,6 +62,12 @@ def load_plugin(module_name: str) -> Plugin:
     :return: 插件对象
     :raises PluginLoadError: import、登记或 load 钩子失败
     """
+    if _disabled(module_name):
+        raise PluginLoadError(module_name, RuntimeError("The plugin is disabled."))
+    return _load_plugin(module_name)
+
+
+def _load_plugin(module_name: str) -> Plugin:
     if module_name in _declared_plugins:
         error = PluginConflictError(module_name)
         logger.warning(str(error))
@@ -148,39 +158,37 @@ def reload_plugin(package_name: str) -> Plugin:
     return load_plugin(package_name)
 
 
-def load_plugins(*plugins_dirs: Path | str, base_path=Path.cwd()) -> set[Plugin]:
-    """
-    加载传入插件目录中的所有插件
-
-    :param plugins_dirs: 插件目录
-    :param base_path: 外部插件的基准路径
-    :return: 插件对象集合
-    """
-
-    plugins = set()
-
-    for plugin_dir in plugins_dirs:
-        plugin_dir_path = Path(plugin_dir) if isinstance(plugin_dir, str) else plugin_dir
-        if not plugin_dir_path.exists():
-            logger.debug(f"插件目录 '{plugin_dir_path}' 不存在，跳过")
+def discover_plugins(directory: Path | str, base_path: Path = Path.cwd()) -> dict[str, Path]:
+    """按加载器规则查找插件入口。扫描只读取目录和文件名。"""
+    entries: dict[str, Path] = {}
+    root = Path(directory)
+    if not root.is_dir():
+        return entries
+    for path in root.iterdir():
+        if path.is_file() and path.suffix == ".py" and path.name != "__init__.py":
+            module = path.with_suffix("")
+        elif path.is_dir() and (path / "__init__.py").is_file():
+            module = path
+        elif path.is_dir() and (nested := path / path.name.lower().replace("-", "_")).exists():
+            module = nested
+        else:
             continue
+        entries[path_to_module_name(module, base_path)] = path
+    return entries
 
-        for plugin in os.listdir(plugin_dir_path):
-            plugin_path = Path(os.path.join(plugin_dir_path, plugin))
-            module_name = None
 
-            if plugin_path.is_file() and plugin_path.suffix == ".py" and plugin_path.name != "__init__.py":
-                module_name = path_to_module_name(plugin_path.with_suffix(""), base_path)
-            elif plugin_path.is_dir() and (plugin_path / Path("__init__.py")).exists():
-                module_name = path_to_module_name(plugin_path, base_path)
-            elif plugin_path.is_dir() and (plugin_path / plugin_path.name.lower().replace("-", "_")).exists():
-                module_name = path_to_module_name(plugin_path / plugin_path.name.lower().replace("-", "_"), base_path)
-            if module_name:
-                try:
-                    plugins.add(load_plugin(module_name))
-                except PluginLoadError as exc:
-                    logger.error(str(exc))
-
+def load_plugins(*plugins_dirs: Path | str, base_path: Path = Path.cwd()) -> set[Plugin]:
+    """加载目录中已启用的插件，隔离单个插件的加载失败。"""
+    plugins = set()
+    for directory in plugins_dirs:
+        for module_name in discover_plugins(directory, base_path):
+            if _disabled(module_name):
+                logger.info("[PluginLoader] Skipped disabled plugin {} from {}", module_name, directory)
+                continue
+            try:
+                plugins.add(_load_plugin(module_name))
+            except PluginLoadError as exc:
+                logger.error(str(exc))
     return plugins
 
 

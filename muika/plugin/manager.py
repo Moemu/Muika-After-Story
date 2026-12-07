@@ -10,11 +10,20 @@ import threading
 import time
 from typing import Callable, Optional
 
+from muika.config import mas_config
 from muika.plugin.command import _commands
+from muika.plugin.enablement import disabled_plugins, set_disabled
 from muika.plugin.exceptions import PluginLoadError
 from muika.plugin.func_call.caller import _caller_data
 from muika.plugin.lifecycle import run_unload_hooks
-from muika.plugin.loader import _plugins, get_plugins, reload_plugin, unload_plugin
+from muika.plugin.loader import (
+    _plugins,
+    discover_plugins,
+    get_plugins,
+    load_plugin,
+    reload_plugin,
+    unload_plugin,
+)
 from muika.utils.logger import logger
 
 _BUILTIN_PREFIX = "muika.builtin_plugins"
@@ -48,6 +57,43 @@ class PluginManager:
     def __init__(self) -> None:
         self._watcher_suppression: dict[str, float] = {}
         self._watcher_lock = threading.Lock()
+
+    def set_enabled(self, package_name: str, enabled: bool, *, origin: str = "command") -> None:
+        """切换本地插件。失败时保留原来的启用状态，并抛出加载错误。"""
+        if is_builtin_plugin(package_name):
+            raise PermissionError("Built-in plugins are always enabled.")
+        if package_name not in discover_plugins(mas_config.plugins_dir):
+            raise PluginLoadError(package_name, FileNotFoundError("Plugin entry not found."))
+        if enabled:
+            self._enable(package_name, origin)
+        else:
+            self._disable(package_name, origin)
+
+    def _enable(self, package_name: str, origin: str) -> None:
+        if package_name in get_plugins():
+            return
+        was_disabled = package_name in disabled_plugins()
+        set_disabled(package_name, False)
+        try:
+            load_plugin(package_name)
+        except PluginLoadError:
+            if was_disabled:
+                set_disabled(package_name, True)
+            raise
+        if _change_observer is not None:
+            _change_observer(package_name, origin, "load")
+
+    def _disable(self, package_name: str, origin: str) -> None:
+        set_disabled(package_name, True)
+        if package_name not in get_plugins():
+            return
+        try:
+            if not self.unload(package_name, origin=origin):
+                raise PluginLoadError(package_name, RuntimeError("The plugin could not be unloaded."))
+        except Exception:
+            if package_name in get_plugins():
+                set_disabled(package_name, False)
+            raise
 
     def unload(self, package_name: str, origin: str = "command") -> bool:
         """卸载指定插件。
