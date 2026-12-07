@@ -9,11 +9,13 @@ on:
       - '**.py'
       - 'pyproject.toml'
       - 'uv.lock'
+      - 'webui/**'
   pull_request:
     paths:
       - '**.py'
       - 'pyproject.toml'
       - 'uv.lock'
+      - 'webui/**'
 
 jobs:
   test:
@@ -26,6 +28,25 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --extra dev --extra nonebot
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Install WebUI dependencies
+        working-directory: webui
+        run: npm ci
+
+      - name: Check Python OpenAPI artifacts
+        run: uv run python -m muika.dashboard.export_contract --check
+
+      - name: Check TypeScript contract and build
+        working-directory: webui
+        run: |
+          npm run api:check
+          npm run build
 
       - name: Run tests
         run: uv run pytest

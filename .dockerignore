@@ -11,6 +11,8 @@ plugins
 logs
 dist
 node_modules
+**/node_modules
+webui/dist
 **/__pycache__
 **/*.pyc
 .pytest_cache
