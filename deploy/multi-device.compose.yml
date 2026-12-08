@@ -11,8 +11,13 @@ services:
     image: mas-runtime-local
     command: ["python", "-m", "muika.ipc.gateway", "--host", "0.0.0.0"]
     env_file: ../.env
+    environment:
+      MUIKA_WEBUI_BIND: "0.0.0.0"
+      MUIKA_EXTERNAL_ENV_KEYS: "[]"
+      MUIKA_WEBUI_PEER_TOKEN: ${MUIKA_WEBUI_PEER_TOKEN:?MUIKA_WEBUI_PEER_TOKEN must be set for the WebUI peer channel}
     ports:
       - "127.0.0.1:8765:8765"
+      - "${MUIKA_WEBUI_BIND:-127.0.0.1}:4197:4197"
     volumes:
       - gateway-data:/app/data
     restart: unless-stopped
@@ -26,6 +31,8 @@ services:
     env_file: ../.env
     environment:
       GATEWAY_URL: ws://gateway:8765/cores
+      MUIKA_EXTERNAL_ENV_KEYS: "[]"
+      MUIKA_WEBUI_PEER_TOKEN: ${MUIKA_WEBUI_PEER_TOKEN:?MUIKA_WEBUI_PEER_TOKEN must be set for the WebUI peer channel}
       CORE_NODE_NAME: server
       CORE_PRIORITY: 0
       LOCAL_FALLBACK: "false"

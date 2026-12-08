@@ -6,7 +6,7 @@ import asyncio
 import json
 import uuid
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Callable, Coroutine, Dict, List, Optional
 
@@ -93,6 +93,10 @@ class CoreWsServer:
     def add_routes(self, routes: list[web.RouteDef]) -> None:
         """启动前注册附件或节点连接端点。"""
         self._routes.extend(routes)
+
+    def adapter_snapshot(self) -> list[tuple[AdapterInfo, bool]]:
+        """返回 Bot 元数据与会话启动标志的副本。"""
+        return [(replace(connection.info), connection.bootstrapped) for connection in self._connections.values()]
 
     def on_adapter_connected(self, callback: ADAPTER_CALLBACK_FUNC) -> None:
         """注册适配器连接回调。"""

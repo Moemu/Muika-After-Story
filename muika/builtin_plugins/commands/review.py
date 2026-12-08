@@ -38,12 +38,7 @@ async def _approve(review_id: str, muika: Muika) -> str:
     try:
         record = get_code_reviewer().decide(review_id, True)
         if record.owner:
-            instruction = (
-                f"Continue self_workspace_submit; the workspace review {record.id} is approved."
-                if record.kind == "workspace"
-                else ""
-            )
-            await muika.agent_tasks.record_review_decision(record.owner, record.id, instruction)
+            await muika.agent_tasks.record_review_decision(record.owner, record.id)
             return "已批准这次操作。原任务将继续；内容发生变化时需要重新审查。"
         return "已批准这次操作。请再次执行原命令，内容发生变化时需要重新审查。"
     except (OSError, ValueError) as exc:

@@ -17,6 +17,7 @@ from muika.utils.logger import logger
 
 from ._config import ModelConfig
 from ._schema import ModelMessage, ModelRequest
+from .utils.thought_processor import public_text
 
 if TYPE_CHECKING:
     from ._base import BaseLLM
@@ -95,15 +96,6 @@ def request_tokens(request: ModelRequest, messages: Sequence[ModelMessage] = ())
         total += estimate_tokens(message.model_dump_json(exclude={"resources"})) + 16
         total += 4096 * len(message.resources)
     return total + 4096 * len(request.resources) + 64
-
-
-def public_text(text: str) -> str:
-    """移除模型私有思考与控制标签，保留可见正文。"""
-    text = re.sub(r"<(?:heart|think)\b[^>]*>.*?(?:</(?:heart|think)\s*>|$)", "", text, flags=re.S | re.I)
-    text = re.sub(r"<(?:memory|state|agent)\b[^>]*>.*?(?:</(?:memory|state|agent)\s*>|$)", "", text, flags=re.S | re.I)
-    return re.sub(
-        r"<(?:timeout\s*:|target\s*:|enable_god_mode|do_nothing|restart\b)[^>]*>", "", text, flags=re.I
-    ).strip()
 
 
 def strip_json_fence(text: str) -> str:

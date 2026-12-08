@@ -91,21 +91,21 @@ class ReviewRecord(BaseModel):
     """审查未完成、等待重新审查；没有效果结论，不能被玩家直接放行。"""
     created_at: str = Field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
 
+    @property
+    def expired(self) -> bool:
+        """需要玩家确认的挂起请求是否超过有效期。"""
+        if self.status != "pending" or not self.require_player or not self.created_at:
+            return False
+        try:
+            created = datetime.fromisoformat(self.created_at)
+        except ValueError:
+            return False
+        return (datetime.now() - created).total_seconds() > REVIEW_PENDING_TTL_SECONDS
+
 
 def file_hash(path: Path) -> str:
     """返回文件内容指纹或缺失标记。"""
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "missing"
-
-
-def _pending_expired(record: ReviewRecord) -> bool:
-    """玩家挂起请求是否超过 TTL；旧记录无时间戳视为未过期。"""
-    if not record.created_at:
-        return False
-    try:
-        created = datetime.fromisoformat(record.created_at)
-    except ValueError:
-        return False
-    return (datetime.now() - created).total_seconds() > REVIEW_PENDING_TTL_SECONDS
 
 
 def _feedback_error(record: ReviewRecord) -> ReviewError:
@@ -247,7 +247,7 @@ class CodeReviewer:
                         return request
                     if (self.directory / f"{request.id}.json").is_file():
                         previous = self.load(request.id)
-                        if previous.status == "pending" and previous.require_player and _pending_expired(previous):
+                        if previous.expired:
                             previous.status = "denied"
                             previous.error = f"Player approval expired after {REVIEW_PENDING_TTL_SECONDS} seconds."
                             self.save(previous)
@@ -343,7 +343,7 @@ class CodeReviewer:
         record = self.load(review_id)
         if record.status == "used":
             raise ReviewError("This operation already used its approval.")
-        if record.status == "pending" and record.require_player and _pending_expired(record):
+        if record.expired:
             record.status = "denied"
             record.error = f"Player approval expired after {REVIEW_PENDING_TTL_SECONDS} seconds."
             record.human = True

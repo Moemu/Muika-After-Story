@@ -14,11 +14,9 @@ from pydantic import BaseModel, Field
 
 from muika.config import mas_config
 from muika.llm._schema import MediaReference, ModelMessage, ToolCall, ToolResult
-from muika.models import Resource
+from muika.models import Resource, TaskStatus
 
 from .report import AgentReport
-
-TaskStatus = Literal["queued", "running", "recovering", "blocked", "completed", "failed", "cancelled"]
 
 
 def _now() -> str:
@@ -51,6 +49,7 @@ class TaskRecord(BaseModel):
     resources: list[MediaReference] = Field(default_factory=list)
     file_versions: dict[str, str] = Field(default_factory=dict)
     pending_review_id: str | None = None
+    applied_review_ids: list[str] = Field(default_factory=list)
     read_only: bool = False
     """任务期间只暴露只读工具（主动调查等无人值守场景）。"""
     created_at: str = Field(default_factory=_now)

@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,7 +10,7 @@ class WebSearchConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="WEB_SEARCH_", env_file=".env", extra="ignore")
 
     provider: Literal["tavily", "perplexity", "deepseek"] | None = None
-    api_key: str = ""
+    api_key: str = Field(default="", repr=False)
 
     @field_validator("provider", mode="before")
     @classmethod

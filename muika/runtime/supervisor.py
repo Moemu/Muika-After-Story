@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import signal
 import sqlite3
@@ -25,6 +26,7 @@ from typing import Literal, TypedDict, cast
 
 import psutil
 
+from muika.runtime.webui import WebuiEnv, start_webui, stop_webui, webui_prod_enabled
 from muika.utils.logger import logger
 
 RESTART_EXIT_CODE = 75
@@ -266,14 +268,16 @@ def load_workspace_manifest(ws_id: str) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def _build_child_env(default_root: Path) -> dict[str, str]:
+def _build_child_env(default_root: Path, *, nonce: bool = True) -> dict[str, str]:
     """从干净基准构造子进程 env：default 根 .env + 当前环境 + 绝对 DATA_DIR。
 
     现有环境变量优先于 .env（与 pydantic-settings 语义一致）；workspace 树内
     没有 .env 与 data，受管数据始终落在真实 data 目录。
     """
     env = dict(os.environ)
-    env_file = default_root / ".env"
+    env.setdefault("MUIKA_EXTERNAL_ENV_KEYS", json.dumps(sorted(key.upper() for key in os.environ)))
+    env_file = Path(env.get("MUIKA_SETTINGS_FILE", str(default_root / ".env"))).resolve()
+    env["MUIKA_SETTINGS_FILE"] = str(env_file)
     if env_file.is_file():
         try:
             from dotenv import dotenv_values
@@ -284,7 +288,8 @@ def _build_child_env(default_root: Path) -> dict[str, str]:
         except ImportError:
             pass
     env["DATA_DIR"] = str(control_data_dir())
-    env["MUIKA_BOOT_NONCE"] = uuid.uuid4().hex
+    if nonce:
+        env["MUIKA_BOOT_NONCE"] = uuid.uuid4().hex
     return env
 
 
@@ -587,6 +592,8 @@ def _try_auto_rollback(default_root: Path) -> bool:
 def supervise(argv: list[str]) -> int:
     """保持父 PID 不变，仅在明确的重启请求后启动新 Core。"""
     stop_signals: list[int] = []
+    webui: subprocess.Popen[bytes] | None = None
+    webui_started = False
 
     def request_stop(signum: int, frame: object) -> None:
         stop_signals.append(signum)
@@ -595,11 +602,13 @@ def supervise(argv: list[str]) -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="muika-lifecycle-") as temporary:
             directory = Path(temporary)
+            webui_env = _build_child_env(_default_root(), nonce=False)
+            webui_token = WebuiEnv.from_mapping(webui_env).ipc_token or secrets.token_hex(32)
             creationflags = 0
             if sys.platform == "win32" and not any(
                 stream is not None and stream.isatty() for stream in (sys.stdout, sys.stderr)
             ):
-                creationflags = subprocess.CREATE_NO_WINDOW
+                creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             restart: RestartRecord | None = None
             restored = False
             while True:
@@ -612,6 +621,9 @@ def supervise(argv: list[str]) -> int:
                 env = _build_child_env(_default_root())
                 env["MUIKA_LIFECYCLE_DIR"] = str(directory)
                 env["MUIKA_SUPERVISOR_PID"] = str(os.getpid())
+                if webui_prod_enabled(env) and not env.get("GATEWAY_URL"):
+                    env["MUIKA_WEBUI_IPC_TOKEN"] = webui_token
+                    env["MUIKA_WEBUI_READY_FILE"] = str(ready)
                 nonce = env["MUIKA_BOOT_NONCE"]
                 boot: dict | None = None
                 child_cwd: str | None = None
@@ -701,6 +713,9 @@ def supervise(argv: list[str]) -> int:
                                 write_json(Path(restart["record_path"]), restart)
                                 restart = None
                                 restored = False
+                            if not webui_started and not env.get("GATEWAY_URL"):
+                                webui_started = True
+                                webui = start_webui(_default_root(), env)
                         if not healthy and time.monotonic() - started > STARTUP_TIMEOUT:
                             stop_tree(child.pid)
                             break
@@ -780,6 +795,7 @@ def supervise(argv: list[str]) -> int:
                         continue
                 return code if code != 0 or healthy else 1
     finally:
+        stop_webui(webui)
         for sig, handler in previous_handlers.items():
             signal.signal(sig, handler)
 

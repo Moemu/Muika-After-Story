@@ -1,3 +1,12 @@
+# ---- WebUI 构建阶段 ----
+FROM node:22-bookworm-slim AS webui
+WORKDIR /app/webui
+COPY webui/package*.json ./
+RUN npm ci
+COPY webui/ ./
+COPY assets/muika-icon.webp /app/assets/muika-icon.webp
+RUN npm run build && npm prune --omit=dev
+
 # ---- 构建阶段 ----
 FROM python:3.12-slim AS builder
 
@@ -41,11 +50,14 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Keep IANA timezone data available for PLAYER_TIMEZONE at runtime.
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tzdata libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
 
 # 从构建阶段复制已安装的虚拟环境
 COPY --from=builder /app/.venv /app/.venv
+COPY --from=webui /usr/local/bin/node /usr/local/bin/node
+COPY --from=webui /app/webui /app/webui
+ENV MUIKA_WEBUI_ROOT=/app/webui
 ENV PATH="/app/.venv/bin:$PATH"
 
 # 复制 Bot 应用代码（入口在容器内，Core/Gateway 由 Compose 覆盖命令）

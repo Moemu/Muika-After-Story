@@ -5,6 +5,9 @@ from io import BytesIO
 from mimetypes import guess_extension
 from typing import List, Literal, Optional, Union
 
+TaskStatus = Literal["queued", "running", "recovering", "blocked", "completed", "failed", "cancelled"]
+"""行动任务检查点和面板任务列表共用的状态。"""
+
 
 @dataclass
 class AdapterInfo:
