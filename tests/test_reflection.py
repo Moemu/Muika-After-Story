@@ -79,7 +79,7 @@ async def test_reflection_refreshes_its_named_model_without_action_config(
     monkeypatch.setattr(mas_config, "agent_model", "unavailable-action")
     monkeypatch.setattr(mas_config, "session_summarize_model", "diary")
     memory = MemoryManager()
-    day = date.today() - timedelta(days=1)
+    day = date.today() - timedelta(days=2)
     await memory.add_context("muika", "I read a poem.", timestamp=datetime.combine(day, datetime.min.time()))
     old_model = fake_llm_factory(error=RuntimeError("Old model is unavailable."))
     new_model = fake_llm_factory(
