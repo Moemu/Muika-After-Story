@@ -4,7 +4,7 @@ import json
 
 from pydantic import TypeAdapter
 
-from muika.config import mas_config
+from muika.config import atomic_write_text, mas_config
 
 _names = TypeAdapter(set[str])
 
@@ -15,7 +15,7 @@ def disabled_plugins() -> set[str]:
     if not path.is_file():
         return set()
     data = json.loads(path.read_bytes())
-    # 旧面板保存了插件资料。迁移时只保留模块名。
+    # 旧版面板可能写入了插件资料；迁移时只保留模块名。
     return _names.validate_python(list(data) if isinstance(data, dict) else data)
 
 
@@ -29,5 +29,4 @@ def set_disabled(name: str, disabled: bool) -> None:
         names.add(name)
     else:
         names.discard(name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(sorted(names)), encoding="utf-8")
+    atomic_write_text(path, json.dumps(sorted(names)))
