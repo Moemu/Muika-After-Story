@@ -2,12 +2,21 @@ from pathlib import Path
 
 import pytest
 from jinja2 import TemplateNotFound
+from jinja2.sandbox import SecurityError
 
 from muika.config import mas_config
 from muika.core.actions.tools._self_edit import persona_switch
 from muika.core.state import MuikaState
 from muika.template import loader
 from muika.template.model import PromptTemplatesData
+
+
+def test_prompt_environment_blocks_unsafe_attributes():
+    """用户模板在沙箱中渲染，不能执行宿主命令。"""
+    environment = loader.prompt_environment()
+
+    with pytest.raises(SecurityError):
+        environment.from_string("{{ cycler.__init__.__globals__.os.popen('echo pwned').read() }}").render({})
 
 
 def test_prompt_renders_current_derived_mood(tmp_path: Path, monkeypatch):

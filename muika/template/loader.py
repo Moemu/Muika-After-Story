@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Iterable, Optional
 
 from jinja2 import BaseLoader, Environment, FileSystemLoader, Template
 from jinja2.exceptions import TemplateNotFound
+from jinja2.sandbox import SandboxedEnvironment
 
 from muika.utils.logger import logger
 
@@ -15,7 +16,9 @@ _BUILTIN_TEMPLATES_DIR = Path(__file__).parent.parent / "builtin_templates"
 SEARCH_PATH: list[str | Path] = ["./templates", _BUILTIN_TEMPLATES_DIR]
 
 
-def prompt_environment(loader: BaseLoader | None = None, *, kind: type[Environment] = Environment) -> Environment:
+def prompt_environment(
+    loader: BaseLoader | None = None, *, kind: type[Environment] = SandboxedEnvironment
+) -> Environment:
     return kind(loader=loader, autoescape=True)
 
 
