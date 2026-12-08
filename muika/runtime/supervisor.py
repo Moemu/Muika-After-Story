@@ -275,7 +275,7 @@ def _build_child_env(default_root: Path, *, nonce: bool = True) -> dict[str, str
     没有 .env 与 data，受管数据始终落在真实 data 目录。
     """
     env = dict(os.environ)
-    env["MUIKA_EXTERNAL_ENV_KEYS"] = json.dumps(sorted(key.upper() for key in os.environ))
+    env.setdefault("MUIKA_EXTERNAL_ENV_KEYS", json.dumps(sorted(key.upper() for key in os.environ)))
     env_file = Path(env.get("MUIKA_SETTINGS_FILE", str(default_root / ".env"))).resolve()
     env["MUIKA_SETTINGS_FILE"] = str(env_file)
     if env_file.is_file():

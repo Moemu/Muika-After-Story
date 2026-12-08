@@ -16,6 +16,8 @@
 
 使用反向代理时，把 `MUIKA_WEBUI_PUBLIC_ORIGIN` 设为实际的 HTTP 或 HTTPS 地址，并保留请求的 Host。
 
+多设备部署时，在 Gateway 和各 Core 上设置相同的 `MUIKA_WEBUI_PEER_TOKEN`；未设置时容器会直接拒绝启动。
+
 登录会话有效期为 1 小时，服务重启后需要重新登录。
 
 ## 页面
