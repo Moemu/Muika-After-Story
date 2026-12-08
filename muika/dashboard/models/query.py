@@ -25,8 +25,6 @@ from .views import (
     ReferenceKind,
 )
 
-_PRIVATE_FIELDS = {"api_key", "default", "extra_body", "incremental_output", "modalities", "audio"}
-
 
 def model_view(id: str, model: dict, title: object) -> ModelView:
     """把模型配置投影为公开视图。"""
