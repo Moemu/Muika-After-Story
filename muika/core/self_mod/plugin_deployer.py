@@ -135,11 +135,6 @@ class PluginDeployer:
             return False, message
         return True, message
 
-    async def deploy(self, path: str, content: str, reason: str, source: SelfModSource = "self") -> str:
-        """验证并部署单文件插件。"""
-        async with _deploy_lock:
-            return await self._deploy(path, content, reason, source)
-
     async def deploy_new(self, path: str, content: str, reason: str, source: SelfModSource = "self") -> str:
         """仅在正式插件仍不存在时部署。"""
         async with _deploy_lock:

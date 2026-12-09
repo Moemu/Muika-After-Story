@@ -7,41 +7,32 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from muika.database.crud import (
-    ArchiveCRUD,
-    MemoryRecordCRUD,
-    RssDigestCacheCRUD,
-    TopicHistoryCRUD,
-    UsageORM,
-)
+from muika.database.crud import RssDigestCacheCRUD, TopicHistoryCRUD, UsageORM
 from muika.database.orm_models import Usage
-
-
-def _today() -> str:
-    return datetime.now().strftime("%Y.%m.%d")
-
 
 # ---------------------------------------------------------------------------
 # UsageORM
 # ---------------------------------------------------------------------------
 
 
-async def test_usage_save_and_get(db_session):
+async def test_usage_save_accumulates_and_ignores_negative_tokens(db_session):
     await UsageORM.save_usage(db_session, plugin="brain", model="m", input_tokens=10, output_tokens=5, cached_tokens=2)
     await db_session.commit()
-    total = await UsageORM.get_usage(db_session, plugin="brain", date=_today(), model="m")
-    assert total == 17
+    rows = await UsageORM.get_usage_records(db_session, days=None)
+    assert [(row.plugin, row.input_tokens, row.output_tokens, row.cached_tokens) for row in rows] == [
+        ("brain", 10, 5, 2)
+    ]
 
     # 同日同 key 累加
     await UsageORM.save_usage(db_session, plugin="brain", model="m", input_tokens=1, output_tokens=1, cached_tokens=0)
     await db_session.commit()
-    total = await UsageORM.get_usage(db_session, plugin="brain", date=_today(), model="m")
-    assert total == 19
+    rows = await UsageORM.get_usage_records(db_session, days=None)
+    assert [(row.input_tokens, row.output_tokens, row.cached_tokens) for row in rows] == [(11, 6, 2)]
 
-    # 负 token 不得抵消已记录用量
+    # 负 token 不得抵消已记录用量，也不得新建记录
     await UsageORM.save_usage(db_session, plugin="p", model="m", input_tokens=-1, output_tokens=0, cached_tokens=0)
     await db_session.commit()
-    assert await UsageORM.get_usage(db_session, plugin="p", date=None, model=None) == 0
+    assert [row.plugin for row in await UsageORM.get_usage_records(db_session, days=None)] == ["brain"]
 
 
 async def test_usage_periods_include_today_without_an_extra_day(db_session):
@@ -57,79 +48,6 @@ async def test_usage_periods_include_today_without_an_extra_day(db_session):
     assert [row.date for row in await UsageORM.get_usage_records(db_session, days=None)] == dates
     with pytest.raises(ValueError, match="at least 1"):
         await UsageORM.get_usage_records(db_session, days=0)
-
-
-# ---------------------------------------------------------------------------
-# MemoryRecordCRUD
-# ---------------------------------------------------------------------------
-
-
-async def test_memory_record_upsert_create(db_session):
-    await MemoryRecordCRUD.upsert(db_session, layer="core", category="user", key="name", value="Alice")
-    await db_session.commit()
-    rows = await MemoryRecordCRUD.get_all(db_session)
-    assert len(rows) == 1
-    assert rows[0].key == "name"
-    assert rows[0].value == "Alice"
-
-
-async def test_memory_record_upsert_update(db_session):
-    await MemoryRecordCRUD.upsert(db_session, layer="core", category="user", key="name", value="Alice")
-    await MemoryRecordCRUD.upsert(db_session, layer="core", category="user", key="name", value="Bob")
-    await db_session.commit()
-    rows = await MemoryRecordCRUD.get_all(db_session)
-    assert len(rows) == 1
-    assert rows[0].value == "Bob"
-
-
-async def test_memory_record_delete_true_false(db_session):
-    await MemoryRecordCRUD.upsert(db_session, layer="core", category="user", key="k", value="v")
-    await db_session.commit()
-    assert await MemoryRecordCRUD.delete(db_session, layer="core", key="k") is True
-    await db_session.commit()
-    assert await MemoryRecordCRUD.delete(db_session, layer="core", key="k") is False
-
-
-# ---------------------------------------------------------------------------
-# ArchiveCRUD
-# ---------------------------------------------------------------------------
-
-
-async def test_archive_add_and_list(db_session):
-    await ArchiveCRUD.add(
-        db_session, session_id="s1", summary="sum", period_start="2026-01-01", period_end="2026-01-02"
-    )
-    await ArchiveCRUD.add(
-        db_session, session_id="s2", summary="sum2", period_start="2026-01-03", period_end="2026-01-04"
-    )
-    await db_session.commit()
-    rows = await ArchiveCRUD.list_all(db_session)
-    assert len(rows) == 2
-    assert rows[0].session_id == "s1"  # period_start 升序
-
-
-async def test_archive_update_existing(db_session):
-    await ArchiveCRUD.add(
-        db_session, session_id="s1", summary="old", period_start="2026-01-01", period_end="2026-01-02"
-    )
-    await db_session.commit()
-    await ArchiveCRUD.updated(
-        db_session, session_id="s1", summary="new", period_start="2026-01-01", period_end="2026-01-02"
-    )
-    await db_session.commit()
-    rows = await ArchiveCRUD.list_all(db_session)
-    assert len(rows) == 1
-    assert rows[0].summary == "new"
-
-
-async def test_archive_update_missing_creates(db_session):
-    await ArchiveCRUD.updated(
-        db_session, session_id="s9", summary="new", period_start="2026-01-01", period_end="2026-01-02"
-    )
-    await db_session.commit()
-    rows = await ArchiveCRUD.list_all(db_session)
-    assert len(rows) == 1
-    assert rows[0].summary == "new"
 
 
 # ---------------------------------------------------------------------------

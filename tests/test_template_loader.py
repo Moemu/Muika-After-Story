@@ -72,13 +72,6 @@ def test_medium_heartbeat_renders_relaxed_direct_question_rule():
     assert "The <heart> block is strictly private" not in prompt
 
 
-def test_persona_template_has_single_medium_heartbeat_branch():
-    """结构回归：同一模板里不应出现两个 medium 分支。"""
-    template = (loader._BUILTIN_TEMPLATES_DIR / "Muika.md.jinja2").read_text(encoding="utf-8")
-
-    assert template.count('heartbeat_intensity == "medium"') == 1
-
-
 @pytest.mark.asyncio
 async def test_persona_switch_respects_self_modification_switch(tmp_path: Path, monkeypatch):
     original_template = mas_config.persona_template

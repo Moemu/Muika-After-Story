@@ -808,21 +808,6 @@ class MemoryManager:
         except Exception as exc:  # noqa: BLE001
             logger.warning(f"[Memory] Silence record unavailable: {type(exc).__name__}")
 
-    async def silence_count(self, since: datetime | None = None) -> int:
-        """统计已记录的沉默次数（可按起始时间过滤）。"""
-        start = (since or datetime.min).isoformat()
-        async with get_session() as db:
-            return int(
-                await db.scalar(
-                    select(func.count(ExperienceORM.id)).where(
-                        ExperienceORM.kind == "note",
-                        ExperienceORM.source.like("silence:%"),
-                        ExperienceORM.occurred_at >= start,
-                    )
-                )
-                or 0
-            )
-
     async def day_material(self, day: date) -> list[Experience]:
         async with get_session() as db:
             rows = await db.scalars(

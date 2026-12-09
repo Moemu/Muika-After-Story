@@ -25,6 +25,11 @@ from muika.plugin.watcher import PluginFileHandler
 pytestmark = pytest.mark.usefixtures("approved_review")
 
 
+def _sha256(path: Path) -> str:
+    """正式插件文件的当前哈希，供 ``deploy_if_unchanged`` 作为预览基线。"""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 @pytest.fixture
 def plugins_command():
     plugin = load_plugin("muika.builtin_plugins.commands")
@@ -52,7 +57,7 @@ async def test_review_rejection_happens_before_plugin_probe(deploy_env, monkeypa
         ),
     )
     with pytest.raises(SelfModError, match="duplicates handlers"):
-        await deployer.deploy(str(plugins / "reviewed.py"), "value = 1\n", "test")
+        await deployer.deploy_new(str(plugins / "reviewed.py"), "value = 1\n", "test")
     probe.assert_not_awaited()
     assert not (plugins / "reviewed.py").exists()
 
@@ -170,7 +175,7 @@ async def test_subprocess_probe_times_out(deploy_env, monkeypatch):
 @pytest.mark.asyncio
 async def test_legal_new_plugin_requires_manual_activation(deploy_env):
     deployer, plugins, _ = deploy_env
-    report = await deployer.deploy(str(plugins / "basic.py"), "value = 1\n", "test")
+    report = await deployer.deploy_new(str(plugins / "basic.py"), "value = 1\n", "test")
     assert "validated and staged" in report
     assert not (plugins / "basic.py").exists()
     assert "plugins.basic" not in get_plugins()
@@ -185,7 +190,7 @@ async def test_static_failure_keeps_formal_file(deploy_env):
     target = plugins / "safe.py"
     target.write_text("value = 1\n", encoding="utf-8")
     with pytest.raises(SelfModError):
-        await deployer.deploy(str(target), "import subprocess\n", "unsafe")
+        await deployer.deploy_if_unchanged(str(target), "import subprocess\n", "unsafe", _sha256(target))
     assert target.read_text(encoding="utf-8") == "value = 1\n"
 
 
@@ -194,7 +199,7 @@ async def test_probe_failure_creates_quarantine(deploy_env):
     deployer, plugins, _ = deploy_env
     target = plugins / "broken.py"
     with pytest.raises(SelfModError):
-        await deployer.deploy(str(target), "raise RuntimeError('no')\n", "broken")
+        await deployer.deploy_new(str(target), "raise RuntimeError('no')\n", "broken")
     assert not target.exists()
     assert list((plugins / "_quarantine").glob("q-*.json"))
 
@@ -220,7 +225,7 @@ async def test_activation_failure_restores_old_file(deploy_env, monkeypatch, fak
         return real_load(name)
 
     monkeypatch.setattr("muika.core.self_mod.plugin_deployer.load_plugin", fail_once)
-    await deployer.deploy(str(target), "value = 2\n", "update")
+    await deployer.deploy_if_unchanged(str(target), "value = 2\n", "update", _sha256(target))
     with pytest.raises(SelfModError, match="Recovery succeeded"):
         await deployer.activate("restore")
     assert target.read_text(encoding="utf-8") == old_code
@@ -254,7 +259,7 @@ async def test_new_activation_failure_deletes_formal_file(deploy_env, monkeypatc
         raise PluginImportError(name, RuntimeError("main process conflict"))
 
     monkeypatch.setattr("muika.core.self_mod.plugin_deployer.load_plugin", fail)
-    await deployer.deploy(str(target), "value = 2\n", "new")
+    await deployer.deploy_new(str(target), "value = 2\n", "new")
     with pytest.raises(SelfModError, match="Recovery succeeded"):
         await deployer.activate("newfail")
     assert not target.exists()
@@ -271,14 +276,14 @@ async def test_deployer_revert_restores_old_plugin_or_deletes_new(deploy_env, mo
     )
     old_target = plugins / "old.py"
     old_target.write_text("value = 1\n", encoding="utf-8")
-    await deployer.deploy(str(old_target), "value = 2\n", "update")
+    await deployer.deploy_if_unchanged(str(old_target), "value = 2\n", "update", _sha256(old_target))
     await deployer.activate("old")
     await deployer.revert(str(old_target))
     assert old_target.read_text(encoding="utf-8") == "value = 1\n"
     assert ("plugins.old", "self", "reload") in notified
 
     new_target = plugins / "created.py"
-    await deployer.deploy(str(new_target), "value = 1\n", "create")
+    await deployer.deploy_new(str(new_target), "value = 1\n", "create")
     await deployer.activate("created")
     await deployer.revert(str(new_target))
     assert not new_target.exists()
@@ -316,7 +321,7 @@ async def test_quarantine_hash_guard_and_restore(deploy_env, db_session, session
 
     target = plugins / "recover.py"
     with pytest.raises(SelfModError):
-        await deployer.deploy(str(target), "raise RuntimeError('bad')\n", "bad")
+        await deployer.deploy_new(str(target), "raise RuntimeError('bad')\n", "bad")
     metadata = next((plugins / "_quarantine").glob("q-*.json"))
     data = json.loads(metadata.read_text(encoding="utf-8"))
     candidate = metadata.with_suffix(".py")
@@ -336,7 +341,7 @@ async def test_quarantine_hash_guard_and_restore(deploy_env, db_session, session
 @pytest.mark.asyncio
 async def test_plugin_load_tool_activates_staged_candidate(deploy_env, monkeypatch):
     deployer, plugins, _ = deploy_env
-    await deployer.deploy(str(plugins / "manual.py"), "value = 1\n", "manual")
+    await deployer.deploy_new(str(plugins / "manual.py"), "value = 1\n", "manual")
     monkeypatch.setattr("muika.core.actions.tools._plugin.get_plugin_deployer", lambda: deployer)
     report = await plugin_load("manual")
     assert "Plugin activated" in report
@@ -345,7 +350,7 @@ async def test_plugin_load_tool_activates_staged_candidate(deploy_env, monkeypat
 
 async def test_activation_rechecks_candidate_before_probe(deploy_env, monkeypatch):
     deployer, plugins, _ = deploy_env
-    await deployer.deploy(str(plugins / "changed.py"), "value = 1\n", "manual")
+    await deployer.deploy_new(str(plugins / "changed.py"), "value = 1\n", "manual")
     review = deployer._review
 
     async def change_during_review(target, content, reason):
