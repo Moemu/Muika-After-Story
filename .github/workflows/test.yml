@@ -4,7 +4,7 @@ name: Tests
 # 与 GitHub App token（其提交会正常触发工作流）配合避免无限循环。
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - '**.py'
       - 'pyproject.toml'
