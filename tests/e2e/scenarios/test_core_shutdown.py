@@ -5,7 +5,9 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,77 @@ from muika.runtime.supervisor import stop_tree
 
 pytestmark = pytest.mark.e2e
 ROOT = Path(__file__).resolve().parents[3]
+CONSOLE_PROBE = r"""
+import os
+import signal
+import sys
+import time
+
+received = []
+
+
+def handler(signum, frame):
+    received.append(signum)
+    with open(os.environ["PROBE_MARK"], "w", encoding="utf-8") as stream:
+        stream.write("hit")
+    sys.exit(0)
+
+
+signal.signal(signal.SIGINT, handler)
+with open(os.environ["PROBE_READY"], "w", encoding="utf-8") as stream:
+    stream.write("ready")
+deadline = time.monotonic() + 5
+while time.monotonic() < deadline and not received:
+    time.sleep(0.02)
+sys.exit(0 if received else 3)
+"""
+
+
+@lru_cache(maxsize=1)
+def _console_ctrl_events_available() -> bool:
+    """探测当前会话能否把 CTRL_C 投递给新建控制台里的子进程。
+
+    没有交互控制台的会话（CI 容器、后台服务、桌面沙箱）里
+    ``GenerateConsoleCtrlEvent`` 会静默失效，用例只会一直等到超时；
+    这种环境下应当跳过，而不是报告失败。
+    """
+    try:
+        import win32api
+    except ImportError:
+        return False
+
+    directory = Path(tempfile.mkdtemp(prefix="muika-console-probe-"))
+    (directory / "probe.py").write_text(CONSOLE_PROBE, encoding="utf-8")
+    ready, mark = directory / "ready", directory / "mark"
+    environment = dict(os.environ, PROBE_READY=str(ready), PROBE_MARK=str(mark))
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = subprocess.SW_HIDE
+    process = subprocess.Popen(
+        [sys.executable, str(directory / "probe.py")],
+        cwd=directory,
+        env=environment,
+        startupinfo=startup,
+        creationflags=subprocess.CREATE_NEW_CONSOLE,
+    )
+    try:
+        deadline = time.monotonic() + 5
+        while not ready.exists() and time.monotonic() < deadline and process.poll() is None:
+            time.sleep(0.02)
+        if not ready.exists():
+            return False
+        win32api.GenerateConsoleCtrlEvent(0, 0)
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            return False
+        return mark.exists()
+    finally:
+        if process.poll() is None:
+            stop_tree(process.pid)
+            process.wait(timeout=10)
+
+
 PROGRAM = r"""
 import asyncio
 import _thread
@@ -99,8 +172,11 @@ else:
 )
 @pytest.mark.parametrize("mode", ["graceful", "startup", "initializing", "repeat", "timeout"])
 async def test_supervisor_waits_for_core_shutdown(tmp_path, recorder, mode, transport, signum):
-    if transport == "console" and sys.platform != "win32":
-        pytest.skip("A real Windows console is required")
+    if transport == "console":
+        if sys.platform != "win32":
+            pytest.skip("A real Windows console is required")
+        if not _console_ctrl_events_available():
+            pytest.skip("This session cannot deliver console control events")
     script = tmp_path / "shutdown.py"
     script.write_text(PROGRAM, encoding="utf-8")
     environment = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONIOENCODING="utf-8")

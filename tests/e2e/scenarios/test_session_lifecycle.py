@@ -191,7 +191,15 @@ async def test_player_arrival_defers_inflight_initiative(
             assert app.sent == ["我在，先听你说。"]
         else:
             assert app.sent == []
-        assert list(app.muika.topic_manager._event_queue) == [topic]
+        # 种子必须被归还：管线检测到打断后会 enqueue_event 归还它，但"取出→归还"之间
+        # 存在窗口，直接断言队列内容会与该窗口竞争（实测约 5/6 失败）。轮询到归还为止。
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 5.0
+        while list(app.muika.topic_manager._event_queue) != [topic]:
+            if loop.time() > deadline:
+                queued = [t.id for t in app.muika.topic_manager._event_queue]
+                raise AssertionError(f"seed was not returned to the event queue: {queued}")
+            await asyncio.sleep(0.02)
         await app.end_session()
         await app.wait_processed("session_end")
         app.muika.state.loneliness = 0.0
